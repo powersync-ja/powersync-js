@@ -137,7 +137,7 @@ function inactiveResultFrom<RowType>(current: Result<RowType>): Result<RowType> 
 function resumedResultFor<RowType>(config: QueryConfig<RowType>, kept: Result<RowType>): Result<RowType> {
   // Single queries always report fetching while they run.
   const isFetching = config.runOnce || config.reportFetching;
-  return { ...kept, isFetching, fetchReason: isFetching ? 'initial' : undefined };
+  return { ...kept, isFetching, fetchReason: isFetching ? 'reactivated' : undefined };
 }
 
 function isSameQuery<RowType>(a: QueryConfig<RowType>, b: QueryConfig<RowType>): boolean {
@@ -397,7 +397,7 @@ class SingleQueryWork<RowType> implements QueryWork<RowType> {
       return;
     }
 
-    const fetchReason = 'initial';
+    const fetchReason: FetchReason = resume ? 'reactivated' : 'initial';
     this.result = {
       ...(initial as QueryResult<RowType>),
       isFetching: true,
@@ -532,7 +532,7 @@ class WatchedQueryWork<RowType> implements QueryWork<RowType> {
 
   private fetchReasonFor(isLoading: boolean, isFetching: boolean): FetchReason | undefined {
     if (!isFetching) return undefined;
-    if (isLoading) return 'initial';
+    if (isLoading) return this.resuming ? 'reactivated' : 'initial';
     return this.awaitingUpdatedResult ? 'settings-changed' : 'tables-changed';
   }
 

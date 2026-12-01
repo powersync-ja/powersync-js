@@ -21,7 +21,7 @@ export interface HookWatchOptions extends Omit<SQLOnChangeOptions, 'signal'> {
    *
    * While inactive, the hook reports `isLoading: false` and `isFetching: false`, and keeps reporting the last
    * successfully loaded `data` (or `[]` if the query hadn't loaded). When reactivated with the same SQL and parameters,
-   * the query reloads in the background with `fetchReason: 'initial'` while still reporting the kept data.
+   * the query reloads in the background with `fetchReason: 'reactivated'` while still reporting the kept data.
    *
    * Not supported by `useSuspenseQuery`.
    *
@@ -93,14 +93,15 @@ export type DifferentialSuspenseQueryOptions<RowType> = ForSuspense<Differential
 /**
  * Why a `useQuery` hook is currently fetching.
  *
- * - `'initial'`: the first load of this query, `isLoading` is true as well. Also used when an inactive query is
- *   reactivated, in which case `isLoading` is false and `data` still holds the rows loaded before it was deactivated.
+ * - `'initial'`: the first load of this query, `isLoading` is true as well.
  * - `refresh`: `QueryResult.refresh` was called.
  * - `'tables-changed'`: a table the query depends on changed and the same query is re-running. `data` is still current.
  * - `'settings-changed'`: the SQL, parameters or options changed. `data` still holds the previous query's rows until the
  *   updated query has produced its first result.
+ * - `'reactivated'`: the query was set back to `active` after being inactive and is running again. `data` still holds
+ *   the rows loaded before it was deactivated, which may be outdated, until the query has produced its first result.
  */
-export type FetchReason = 'initial' | 'refresh' | 'tables-changed' | 'settings-changed';
+export type FetchReason = 'initial' | 'refresh' | 'tables-changed' | 'settings-changed' | 'reactivated';
 
 export type ReadonlyQueryResult<RowType> = {
   readonly data: ReadonlyArray<Readonly<RowType>>;

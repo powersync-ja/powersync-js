@@ -1463,7 +1463,7 @@ describe('useQuery', () => {
         // Reactivating reloads in the background while still reporting the kept data.
         expect(result.current.isLoading).toEqual(false);
         expect(result.current.isFetching).toEqual(true);
-        expect(result.current.fetchReason).toEqual('initial');
+        expect(result.current.fetchReason).toEqual('reactivated');
         expect(result.current.data.map((row) => row.name)).toEqual(['first']);
 
         await waitFor(
@@ -1540,6 +1540,8 @@ describe('useQuery', () => {
         rerender({ active: true });
 
         expect(result.current.isLoading).toEqual(false);
+        expect(result.current.isFetching).toEqual(true);
+        expect(result.current.fetchReason).toEqual('reactivated');
         expect(result.current.data.map((row) => row.name)).toEqual(['first']);
 
         await waitFor(
