@@ -1386,6 +1386,202 @@ describe('useQuery', () => {
           { timeout: 500, interval: 100 }
         );
       });
+
+      it('should stop watching and keep data when setting active from true to false', async () => {
+        const db = await openPowerSync();
+        await db.execute('INSERT INTO lists(id, name) VALUES (uuid(), ?)', ['first']);
+
+        function countUpdateListeners() {
+          let found = 0;
+          db.database.iterateListeners((l) => {
+            if (l.tablesUpdated) {
+              found++;
+            }
+          });
+          return found;
+        }
+        const baseline = countUpdateListeners();
+
+        const { result, rerender } = renderHook(
+          ({ active }) => useQuery<{ name: string }>('SELECT name FROM lists ORDER BY name', [], { active }),
+          {
+            wrapper: ({ children }) => testWrapper({ children, db }),
+            initialProps: { active: true }
+          }
+        );
+
+        await waitFor(
+          () => {
+            expect(result.current.data.map((row) => row.name)).toEqual(['first']);
+            expect(countUpdateListeners()).toStrictEqual(baseline + 1);
+          },
+          { timeout: 500, interval: 100 }
+        );
+
+        rerender({ active: false });
+
+        // The last loaded data is kept, but the query is no longer watched.
+        expect(result.current.isLoading).toEqual(false);
+        expect(result.current.isFetching).toEqual(false);
+        expect(result.current.fetchReason).toBeUndefined();
+        expect(result.current.data.map((row) => row.name)).toEqual(['first']);
+        await waitFor(() => expect(countUpdateListeners()).toStrictEqual(baseline), { timeout: 500, interval: 100 });
+
+        await db.execute('INSERT INTO lists(id, name) VALUES (uuid(), ?)', ['second']);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        expect(result.current.data.map((row) => row.name)).toEqual(['first']);
+      });
+
+      it('should resume from kept data when reactivating a watched query', async () => {
+        const db = await openPowerSync();
+        await db.execute('INSERT INTO lists(id, name) VALUES (uuid(), ?)', ['first']);
+
+        const results: QueryResult<{ name: string }>[] = [];
+        const { result, rerender } = renderHook(
+          ({ active }) => {
+            const result = useQuery<{ name: string }>('SELECT name FROM lists ORDER BY name', [], { active });
+            results.push(result);
+            return result;
+          },
+          {
+            wrapper: ({ children }) => testWrapper({ children, db }),
+            initialProps: { active: true }
+          }
+        );
+
+        await waitFor(
+          () => expect(result.current.data.map((row) => row.name)).toEqual(['first']),
+          { timeout: 500, interval: 100 }
+        );
+
+        rerender({ active: false });
+        await db.execute('INSERT INTO lists(id, name) VALUES (uuid(), ?)', ['second']);
+
+        results.length = 0;
+        rerender({ active: true });
+
+        // Reactivating reloads in the background while still reporting the kept data.
+        expect(result.current.isLoading).toEqual(false);
+        expect(result.current.isFetching).toEqual(true);
+        expect(result.current.fetchReason).toEqual('initial');
+        expect(result.current.data.map((row) => row.name)).toEqual(['first']);
+
+        await waitFor(
+          () => {
+            expect(result.current.isFetching).toEqual(false);
+            expect(result.current.data.map((row) => row.name)).toEqual(['first', 'second']);
+          },
+          { timeout: 500, interval: 100 }
+        );
+        // There shouldn't have been a flash of an empty loading state at any point.
+        expect(results.every((r) => !r.isLoading && r.data.length > 0)).toEqual(true);
+      });
+
+      it('should keep row references when reactivating a differential watched query', async () => {
+        const db = await openPowerSync();
+        await db.execute('INSERT INTO lists(id, name) VALUES (?, ?)', ['1', 'first']);
+
+        const { result, rerender } = renderHook(
+          ({ active }) =>
+            useQuery<{ id: string; name: string }>('SELECT id, name FROM lists ORDER BY name', [], {
+              active,
+              rowComparator: {
+                keyBy: (item) => item.id,
+                compareBy: (item) => JSON.stringify(item)
+              }
+            }),
+          {
+            wrapper: ({ children }) => testWrapper({ children, db }),
+            initialProps: { active: true }
+          }
+        );
+
+        await waitFor(
+          () => expect(result.current.data.map((row) => row.name)).toEqual(['first']),
+          { timeout: 500, interval: 100 }
+        );
+        const firstRow = result.current.data[0];
+
+        rerender({ active: false });
+        await db.execute('INSERT INTO lists(id, name) VALUES (?, ?)', ['2', 'second']);
+        rerender({ active: true });
+
+        await waitFor(
+          () => expect(result.current.data.map((row) => row.name)).toEqual(['first', 'second']),
+          { timeout: 500, interval: 100 }
+        );
+        expect(result.current.data[0]).toBe(firstRow);
+      });
+
+      it('should rerun a runQueryOnce query from kept data when reactivating', async () => {
+        const db = await openPowerSync();
+        await db.execute('INSERT INTO lists(id, name) VALUES (uuid(), ?)', ['first']);
+
+        const { result, rerender } = renderHook(
+          ({ active }) =>
+            useQuery<{ name: string }>('SELECT name FROM lists ORDER BY name', [], { active, runQueryOnce: true }),
+          {
+            wrapper: ({ children }) => testWrapper({ children, db }),
+            initialProps: { active: true }
+          }
+        );
+
+        await waitFor(
+          () => expect(result.current.data.map((row) => row.name)).toEqual(['first']),
+          { timeout: 500, interval: 100 }
+        );
+        expect(result.current.refresh).toBeDefined();
+
+        rerender({ active: false });
+        expect(result.current.refresh).toBeUndefined();
+        expect(result.current.data.map((row) => row.name)).toEqual(['first']);
+
+        await db.execute('INSERT INTO lists(id, name) VALUES (uuid(), ?)', ['second']);
+        rerender({ active: true });
+
+        expect(result.current.isLoading).toEqual(false);
+        expect(result.current.data.map((row) => row.name)).toEqual(['first']);
+
+        await waitFor(
+          () => {
+            expect(result.current.isFetching).toEqual(false);
+            expect(result.current.data.map((row) => row.name)).toEqual(['first', 'second']);
+          },
+          { timeout: 500, interval: 100 }
+        );
+        expect(result.current.isLoading).toEqual(false);
+        expect(result.current.refresh).toBeDefined();
+      });
+
+      it('should start a fresh load when reactivating with different parameters', async () => {
+        const db = await openPowerSync();
+        await db.execute('INSERT INTO lists(id, name) VALUES (uuid(), ?), (uuid(), ?)', ['a', 'b']);
+
+        const { result, rerender } = renderHook(
+          ({ active, name }) => useQuery<{ name: string }>('SELECT name FROM lists WHERE name = ?', [name], { active }),
+          {
+            wrapper: ({ children }) => testWrapper({ children, db }),
+            initialProps: { active: true, name: 'a' }
+          }
+        );
+
+        await waitFor(
+          () => expect(result.current.data.map((row) => row.name)).toEqual(['a']),
+          { timeout: 500, interval: 100 }
+        );
+
+        rerender({ active: false, name: 'a' });
+        rerender({ active: true, name: 'b' });
+
+        // The kept rows belong to a different query, so they must not be shown for this one.
+        expect(result.current.isLoading).toEqual(true);
+        expect(result.current.data).toEqual([]);
+
+        await waitFor(
+          () => expect(result.current.data.map((row) => row.name)).toEqual(['b']),
+          { timeout: 500, interval: 100 }
+        );
+      });
     });
   });
 

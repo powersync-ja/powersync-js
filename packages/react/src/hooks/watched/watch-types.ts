@@ -16,8 +16,12 @@ export interface HookWatchOptions extends Omit<SQLOnChangeOptions, 'signal'> {
   streams?: QuerySyncStreamOptions[];
   reportFetching?: boolean;
   /**
-   * When set to `false`, the query is not compiled or executed and {@link streams} are not subscribed to. The hook
-   * reports `{ isLoading: false, isFetching: false, data: [] }` while inactive, and previously loaded data is discarded.
+   * When set to `false`, the query is not compiled or executed and {@link streams} are not subscribed to. This is
+   * useful to avoid the cost of watching queries for UI that isn't visible, e.g. screens in the background.
+   *
+   * While inactive, the hook reports `isLoading: false` and `isFetching: false`, and keeps reporting the last
+   * successfully loaded `data` (or `[]` if the query hadn't loaded). When reactivated with the same SQL and parameters,
+   * the query reloads in the background with `fetchReason: 'initial'` while still reporting the kept data.
    *
    * Not supported by `useSuspenseQuery`.
    *
@@ -89,7 +93,8 @@ export type DifferentialSuspenseQueryOptions<RowType> = ForSuspense<Differential
 /**
  * Why a `useQuery` hook is currently fetching.
  *
- * - `'initial'`: the first load of this query, `isLoading` is true as well.
+ * - `'initial'`: the first load of this query, `isLoading` is true as well. Also used when an inactive query is
+ *   reactivated, in which case `isLoading` is false and `data` still holds the rows loaded before it was deactivated.
  * - `refresh`: `QueryResult.refresh` was called.
  * - `'tables-changed'`: a table the query depends on changed and the same query is re-running. `data` is still current.
  * - `'settings-changed'`: the SQL, parameters or options changed. `data` still holds the previous query's rows until the

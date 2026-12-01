@@ -119,6 +119,32 @@ function idleResultFor<RowType>(config: RunnerConfig<RowType>): Result<RowType> 
 }
 
 /**
+ * The result to report while inactive, given the result reported before deactivating.
+ *
+ * Successfully loaded data is kept, so that deactivating and later reactivating a query (e.g. for a screen in the
+ * background) doesn't flash an empty state.
+ */
+function inactiveResultFrom<RowType>(current: Result<RowType>): Result<RowType> {
+  if (current === _inactiveState || current.isLoading || current.error != null) {
+    return _inactiveState;
+  }
+  return { isLoading: false, isFetching: false, data: current.data, error: undefined } as Result<RowType>;
+}
+
+/**
+ * The result to report when reactivating a query, starting from the data kept while it was inactive.
+ */
+function resumedResultFor<RowType>(config: QueryConfig<RowType>, kept: Result<RowType>): Result<RowType> {
+  // Single queries always report fetching while they run.
+  const isFetching = config.runOnce || config.reportFetching;
+  return { ...kept, isFetching, fetchReason: isFetching ? 'initial' : undefined };
+}
+
+function isSameQuery<RowType>(a: QueryConfig<RowType>, b: QueryConfig<RowType>): boolean {
+  return a.db === b.db && a.sql == b.sql && a.stringifiedParams == b.stringifiedParams;
+}
+
+/**
  * Resolves the inputs of `useQuery` into a comparable {@link RunnerConfig}.
  *
  * This is pure (apart from compiling the query) and can run while rendering.
@@ -183,6 +209,15 @@ export class QueryRunner<RowType> extends BaseObserver<QueryRunnerListener> {
   private config: RunnerConfig<RowType> | null = null;
   private idleResult: Result<RowType> = _loadingState;
   /**
+   * While inactive, the query that produced the data kept in {@link idleResult}. Reactivating that same query resumes
+   * from the kept data instead of starting from an empty loading state.
+   */
+  private keptFrom: QueryConfig<RowType> | null = null;
+  /**
+   * Whether {@link idleResult} holds data kept from before the query was deactivated, which new work starts from.
+   */
+  private resuming = false;
+  /**
    * The active work, only non-null while we have listeners.
    */
   private work: QueryWork<RowType> | null = null;
@@ -238,9 +273,37 @@ export class QueryRunner<RowType> extends BaseObserver<QueryRunnerListener> {
     // A re-render has changed the query, and we'll start running that query in a useEffect hook calling configure.
     // For now, optimistically return the loading state that query would start.
     const fromWork = this.work?.pendingResultFor(config);
-    const result = fromWork ?? idleResultFor(config);
+    const result = fromWork ?? this.nextIdleResult(config, snapshot);
     this.uncommitedConfigChange = { config, snapshot, result, isOptimisticStateChange: fromWork == null };
     return result;
+  }
+
+  /**
+   * The idle result to report after applying `next` to the committed config, given the currently reported result.
+   */
+  private nextIdleResult(next: RunnerConfig<RowType>, current: Result<RowType>): Result<RowType> {
+    if (next.kind == 'inactive') {
+      return inactiveResultFrom(current);
+    }
+    if (this.canResume(next, current)) {
+      return resumedResultFor(next, current);
+    }
+    return idleResultFor(next);
+  }
+
+  /**
+   * Whether applying `next` reactivates the query that produced the data kept while inactive.
+   */
+  private canResume(next: RunnerConfig<RowType>, current: Result<RowType>): next is QueryConfig<RowType> {
+    return (
+      next.kind == 'query' &&
+      this.config?.kind == 'inactive' &&
+      // This has to compare against the result we actually reported while inactive (which is never copied): if the
+      // query was deactivated mid-load, we report _inactiveState even if the load completed before the commit.
+      current !== _inactiveState &&
+      this.keptFrom != null &&
+      isSameQuery(this.keptFrom, next)
+    );
   }
 
   /**
@@ -257,14 +320,20 @@ export class QueryRunner<RowType> extends BaseObserver<QueryRunnerListener> {
     }
 
     const pending = this.uncommitedConfigChange;
-    this.config = next;
+    const previous = this.config;
+    const current = this.getSnapshot();
+    // These depend on the previous config, so they have to be computed before applying the new one.
+    const resuming = initial == null && this.canResume(next, current);
     this.idleResult = initial
       ? initial
       : pending != null && pending.isOptimisticStateChange && configEquals(pending.config, next)
         ? // We already returned this as an optimistic state in a previous resultFor call. Use the same result to not
           // cause another render.
           pending.result
-        : idleResultFor(next);
+        : this.nextIdleResult(next, current);
+    this.keptFrom = next.kind == 'inactive' && previous?.kind == 'query' ? previous : null;
+    this.resuming = resuming;
+    this.config = next;
     this.uncommitedConfigChange = null;
 
     if (this.work == null || !this.work.tryUpdate(next)) {
@@ -286,7 +355,7 @@ export class QueryRunner<RowType> extends BaseObserver<QueryRunnerListener> {
     }
 
     const emit = () => this.notifyListeners();
-    this.work = new (config.runOnce ? SingleQueryWork : WatchedQueryWork)(config, this.idleResult, emit);
+    this.work = new (config.runOnce ? SingleQueryWork : WatchedQueryWork)(config, this.idleResult, emit, this.resuming);
   }
 
   private notifyListeners() {
@@ -318,9 +387,11 @@ class SingleQueryWork<RowType> implements QueryWork<RowType> {
   constructor(
     private readonly config: QueryConfig<RowType>,
     initial: Result<RowType>,
-    private readonly emit: () => void
+    private readonly emit: () => void,
+    // When resuming from data kept while inactive, the query runs again but keeps reporting that data until it's done.
+    resume = false
   ) {
-    if (!initial.isLoading && initial.error == null) {
+    if (!resume && !initial.isLoading && initial.error == null) {
       // Seeded with an existing result, no need to run it again.
       this.result = { ...(initial as QueryResult<RowType>), refresh: this.refresh };
       return;
@@ -354,7 +425,8 @@ class SingleQueryWork<RowType> implements QueryWork<RowType> {
 
     if (!this.result.isLoading || this.result.error) {
       // After an error, data is empty, so we're loading again rather than refreshing existing rows.
-      const isLoading = fetchReason === 'initial' || this.result.error != null;
+      // Initial runs only get here after an error, or when resuming from data kept while inactive.
+      const isLoading = this.result.error != null;
       this.setResult({ isLoading, isFetching: true, error: undefined, fetchReason });
     }
 
@@ -400,24 +472,37 @@ class WatchedQueryWork<RowType> implements QueryWork<RowType> {
    * previous query's rows, which is reported as `fetchReason: 'settings-changed'`.
    */
   private awaitingUpdatedResult = false;
+  /**
+   * Set when resuming from data kept while inactive, until the watched query has produced its first result. The
+   * watched query reports `isLoading` until then, but we already have data to show.
+   */
+  private resuming: boolean;
   private reportFetching: boolean;
 
   constructor(
     private config: QueryConfig<RowType>,
     initial: Result<RowType>,
-    private readonly emit: () => void
+    private readonly emit: () => void,
+    resume = false
   ) {
     this.result = initial;
+    this.resuming = resume;
     this.reportFetching = config.reportFetching;
 
     const { db, query, rowComparator, throttleMs, reportFetching } = config;
     const customQuery = db.customQuery(query);
+    // Watched queries only read placeholder data. For differential queries, this also keeps references for unchanged
+    // rows stable across the resume.
+    const placeholderData = resume ? (initial.data as RowType[]) : undefined;
     this.watch = rowComparator
-      ? customQuery.differentialWatch({ rowComparator, reportFetching, throttleMs })
-      : customQuery.watch({ reportFetching, throttleMs });
+      ? customQuery.differentialWatch({ rowComparator, reportFetching, throttleMs, placeholderData })
+      : customQuery.watch({ reportFetching, throttleMs, placeholderData });
 
     this.disposeListener = this.watch.registerListener({
       onStateChange: (state) => {
+        if (!state.isLoading) {
+          this.resuming = false;
+        }
         if (this.awaitingUpdatedResult && !this.pendingUpdate && !state.isFetching) {
           // The first completed fetch after the new settings were applied is the updated query's result.
           this.awaitingUpdatedResult = false;
@@ -438,7 +523,7 @@ class WatchedQueryWork<RowType> implements QueryWork<RowType> {
     const isFetching = state.isFetching || (this.pendingUpdate && this.reportFetching);
     return {
       data: state.data as RowType[],
-      isLoading: state.isLoading,
+      isLoading: state.isLoading && !this.resuming,
       isFetching,
       error: state.error ?? undefined,
       fetchReason: this.fetchReasonFor(state.isLoading, isFetching)
