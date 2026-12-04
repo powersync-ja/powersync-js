@@ -127,7 +127,17 @@ export class WorkerConnectionPool extends DBAdapter {
         // We only need to enable this on the writer connection.
         // We can get `database is locked` errors if we enable this on concurrently opening read connections.
         await connection.execute('pragma journal_mode = WAL');
+
+        // Ensure the writer actually touches the database and initializes WAL files. We use a busy timeout of 0, this
+        // prevents readers from trying to initialize WAL files concurrently (and running into errors).
+        await connection.execute(`select * from sqlite_schema`);
       }
+
+      const journalSizeLimit = this.options.journalSizeLimit ?? 6 * 1024 * 1024;
+      const cacheSize = this.options.cacheSizeKb ?? 50 * 1024;
+
+      await connection.execute(`pragma journal_size_limit = ${journalSizeLimit}`);
+      await connection.execute(`pragma cache_size = -${cacheSize}`);
 
       return connection;
     };
