@@ -1,5 +1,20 @@
 # diagnostics-app
 
+## 0.13.27
+
+### Patch Changes
+
+- fc789f6: Fix the Sync Overview stats not loading, caused by a SQL function that PowerSync SQLite core 0.5 removed.
+- Updated dependencies [ad83c64]
+- Updated dependencies [0c8dd09]
+- Updated dependencies [4872d07]
+- Updated dependencies [9e38386]
+- Updated dependencies [528118a]
+  - @powersync/web@2.7.1
+  - @powersync/react@2.3.0
+  - @powersync/common@2.5.1
+  - @powersync/shared-internals@1.6.1
+
 ## 0.13.26
 
 ### Patch Changes

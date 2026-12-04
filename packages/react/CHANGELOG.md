@@ -1,5 +1,17 @@
 # @powersync/react
 
+## 2.3.0
+
+### Minor Changes
+
+- 0c8dd09: Add 'active' parameter to useQuery.
+
+### Patch Changes
+
+- Updated dependencies [4872d07]
+- Updated dependencies [9e38386]
+  - @powersync/common@2.5.1
+
 ## 2.2.1
 
 ### Patch Changes
