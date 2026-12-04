@@ -12,6 +12,7 @@ import { cn, formatBytes } from '@/lib/utils';
 import { clearData, connector, db, sync, useSyncStatus } from '@/library/powersync/ConnectionManager';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { decodeTokenPayload, getTokenUserId } from '@/library/powersync/TokenConnector';
+import { SyncStatusSnapshot } from '@powersync/shared-internals';
 import { useQueryClient, useQuery as useTanstackQuery } from '@tanstack/react-query';
 import { ChevronDown, ChevronUp, Eye, Info } from 'lucide-react';
 import React, { useState } from 'react';
@@ -109,15 +110,15 @@ interface SyncStats {
 }
 
 async function fetchSyncStats(): Promise<SyncStats> {
-  const { synced_at } = await db.get<{ synced_at: string | null }>('SELECT powersync_last_synced_at() as synced_at');
-  const lastSyncedAt = synced_at ? new Date(synced_at + 'Z') : null;
+  const { status } = await db.get<{ status: string }>('SELECT powersync_offline_sync_status() as status');
+  const lastSyncedAt = new SyncStatusSnapshot(JSON.parse(status), {}).lastSyncedAt ?? null;
 
-  if (synced_at != null && !sync?.syncStatus.downloading) {
+  if (lastSyncedAt != null && !sync?.syncStatus.downloading) {
     const bucketRows = await db.getAll(BUCKETS_QUERY);
     const tableRows = await db.getAll(TABLES_SIZE_QUERY);
     return { bucketRows, tableRows, lastSyncedAt };
   }
-  if (synced_at != null) {
+  if (lastSyncedAt != null) {
     const bucketRows = await db.getAll(BUCKETS_QUERY_FAST);
     const tableRows = await db.getAll(TABLES_SIZE_QUERY);
     return { bucketRows, tableRows, lastSyncedAt };
