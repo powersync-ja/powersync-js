@@ -1,5 +1,17 @@
 # @powersync/web
 
+## 2.7.1
+
+### Patch Changes
+
+- ad83c64: Fix type errors with `"skipLibCheck": false`. Closes https://github.com/powersync-ja/powersync-js/issues/1215.
+- 4872d07: Managed tables (the `direct` table option) are now in [beta](https://docs.powersync.com/resources/feature-status).
+- 528118a: Fix the README encryption example, which passed `encryptionKey` at the top level. Since 2.0 the key goes inside `database`, and a key passed at the top level is ignored, so databases created with the old example aren't encrypted.
+- Updated dependencies [4872d07]
+- Updated dependencies [9e38386]
+  - @powersync/common@2.5.1
+  - @powersync/shared-internals@1.6.1
+
 ## 2.7.0
 
 ### Minor Changes

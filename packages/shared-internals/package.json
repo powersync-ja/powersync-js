@@ -1,6 +1,6 @@
 {
   "name": "@powersync/shared-internals",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "publishConfig": {
     "registry": "https://registry.npmjs.org/",
     "access": "public"
@@ -50,7 +50,7 @@
     "postversion": "node tool/update_version.js"
   },
   "peerDependencies": {
-    "@powersync/common": "workspace:^2.5.0"
+    "@powersync/common": "workspace:^2.5.1"
   },
   "peerDependenciesMeta": {
     "@powersync/common": {

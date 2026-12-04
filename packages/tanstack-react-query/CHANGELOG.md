@@ -1,5 +1,16 @@
 # @powersync/tanstack-react-query
 
+## 0.3.9
+
+### Patch Changes
+
+- Updated dependencies [0c8dd09]
+- Updated dependencies [4872d07]
+- Updated dependencies [9e38386]
+  - @powersync/react@2.3.0
+  - @powersync/common@2.5.1
+  - @powersync/shared-internals@1.6.1
+
 ## 0.3.8
 
 ### Patch Changes

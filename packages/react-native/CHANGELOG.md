@@ -1,5 +1,17 @@
 # @powersync/react-native
 
+## 2.4.2
+
+### Patch Changes
+
+- 4872d07: Managed tables (the `direct` table option) are now in [beta](https://docs.powersync.com/resources/feature-status).
+- Updated dependencies [0c8dd09]
+- Updated dependencies [4872d07]
+- Updated dependencies [9e38386]
+  - @powersync/react@2.3.0
+  - @powersync/common@2.5.1
+  - @powersync/shared-internals@1.6.1
+
 ## 2.4.1
 
 ### Patch Changes
