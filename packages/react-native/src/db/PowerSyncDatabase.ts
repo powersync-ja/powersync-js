@@ -16,11 +16,11 @@ import {
   openDatabase,
   InternalConnector
 } from '@powersync/shared-internals';
-import { ReactNativeRemote, ReactNativeRemoteOptions } from '../sync/stream/ReactNativeRemote';
-import { ReactNativeStreamingSyncImplementation } from '../sync/stream/ReactNativeStreamingSyncImplementation';
-import { ReactNativeBucketStorageAdapter } from './../sync/bucket/ReactNativeBucketStorageAdapter';
-import type { OPSQLiteOpenFactoryOptions } from './adapters/op-sqlite/OPSqliteDBOpenFactory';
-import { defaultFetchImplementation } from '../sync/stream/fetch';
+import { ReactNativeRemote, ReactNativeRemoteOptions } from '../sync/stream/ReactNativeRemote.js';
+import { ReactNativeStreamingSyncImplementation } from '../sync/stream/ReactNativeStreamingSyncImplementation.js';
+import { ReactNativeBucketStorageAdapter } from './../sync/bucket/ReactNativeBucketStorageAdapter.js';
+import type { OPSQLiteOpenFactoryOptions } from './adapters/op-sqlite/OPSqliteDBOpenFactory.js';
+import { defaultFetchImplementation } from '../sync/stream/fetch.js';
 
 export type ReactNativeDatabaseOptions = BasePowerSyncDatabaseOptions &
   DatabaseSource<OPSQLiteOpenFactoryOptions> &
@@ -60,7 +60,7 @@ class ReactNativePowerSyncDatabase extends BasePowerSyncDatabase<ReactNativeData
       // op-sqlite. This allows custom database factories (e.g. SQL.js in Expo Go) in
       // environments where the op-sqlite native module is not available.
       const { OPSqliteOpenFactory } =
-        require('./adapters/op-sqlite/OPSqliteDBOpenFactory') as typeof import('./adapters/op-sqlite/OPSqliteDBOpenFactory');
+        require('./adapters/op-sqlite/OPSqliteDBOpenFactory.js') as typeof import('./adapters/op-sqlite/OPSqliteDBOpenFactory.js');
       const defaultFactory = new OPSqliteOpenFactory(database);
       return defaultFactory.openDB();
     });
