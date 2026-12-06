@@ -1,5 +1,12 @@
 # diagnostics-app
 
+## 0.13.28
+
+### Patch Changes
+
+- Updated dependencies [2f9b426]
+  - @powersync/react@2.3.1
+
 ## 0.13.27
 
 ### Patch Changes

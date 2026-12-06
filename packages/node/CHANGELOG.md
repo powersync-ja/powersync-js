@@ -1,5 +1,11 @@
 # @powersync/node
 
+## 1.4.0
+
+### Minor Changes
+
+- a3677cb: Add `journalSizeLimit` (default 6 MB) and `cacheSizeKb` (default 50 MB) options.
+
 ## 1.3.2
 
 ### Patch Changes
