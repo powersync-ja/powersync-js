@@ -1,5 +1,12 @@
 # @powersync/react-native
 
+## 2.4.3
+
+### Patch Changes
+
+- Updated dependencies [2f9b426]
+  - @powersync/react@2.3.1
+
 ## 2.4.2
 
 ### Patch Changes

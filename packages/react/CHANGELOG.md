@@ -1,5 +1,11 @@
 # @powersync/react
 
+## 2.3.1
+
+### Patch Changes
+
+- 2f9b426: Stop `useQuery` without `streams` from subscribing to the sync status, so it no longer re-renders on every status change. Closes https://github.com/powersync-ja/powersync-js/issues/1207.
+
 ## 2.3.0
 
 ### Minor Changes
