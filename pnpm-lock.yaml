@@ -13,8 +13,8 @@ catalogs:
       specifier: ^1.2.6
       version: 1.2.6
     '@journeyapps/wa-sqlite':
-      specifier: 2.0.10
-      version: 2.0.10
+      specifier: 2.0.11
+      version: 2.0.11
     '@microsoft/api-extractor':
       specifier: ^7.59.0
       version: 7.59.0
@@ -257,8 +257,8 @@ importers:
         version: link:../shared-internals
     devDependencies:
       '@powersync/sql-js':
-        specifier: 0.0.13
-        version: 0.0.13
+        specifier: 0.0.14
+        version: 0.0.14
       '@powersync/web':
         specifier: workspace:*
         version: link:../web
@@ -420,7 +420,7 @@ importers:
     devDependencies:
       '@journeyapps/wa-sqlite':
         specifier: 'catalog:'
-        version: 2.0.10
+        version: 2.0.11
       '@powersync/web':
         specifier: workspace:*
         version: link:../web
@@ -445,7 +445,7 @@ importers:
     devDependencies:
       '@journeyapps/wa-sqlite':
         specifier: 'catalog:'
-        version: 2.0.10
+        version: 2.0.11
       '@powersync/web':
         specifier: workspace:*
         version: link:../web
@@ -558,7 +558,7 @@ importers:
     devDependencies:
       '@journeyapps/wa-sqlite':
         specifier: 'catalog:'
-        version: 2.0.10
+        version: 2.0.11
       '@nuxt/module-builder':
         specifier: ^1.0.2
         version: 1.0.2(@nuxt/cli@3.34.0(@nuxt/schema@4.3.1)(cac@6.7.14)(commander@12.1.0)(magicast@0.5.2)(supports-color@10.2.2))(@vue/compiler-core@3.5.43)(esbuild@0.27.3)(typescript@6.0.3)(vue-tsc@3.2.5(typescript@6.0.3))(vue@3.5.30(typescript@6.0.3))
@@ -832,7 +832,7 @@ importers:
     dependencies:
       '@journeyapps/wa-sqlite':
         specifier: 'catalog:'
-        version: 2.0.10
+        version: 2.0.11
       '@powersync/common':
         specifier: workspace:*
         version: link:../common
@@ -945,7 +945,7 @@ importers:
     dependencies:
       '@journeyapps/wa-sqlite':
         specifier: 'catalog:'
-        version: 2.0.10
+        version: 2.0.11
       '@monaco-editor/react':
         specifier: ^4.7.0
         version: 4.7.0(monaco-editor@0.55.1)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -4218,8 +4218,8 @@ packages:
     resolution: {integrity: sha512-u3UPsIilWKOM3F9CXtrG8LEJmNxwoCQC/XVj4IKYXvvpx7QIi/Kg1LI5uDmDpKlac62NUtX7eLjRh+jVZcLOzw==}
     engines: {node: ^14.15.0 || ^16.10.0 || >=18.0.0}
 
-  '@journeyapps/wa-sqlite@2.0.10':
-    resolution: {integrity: sha512-6Wo5ZijOc4/6M9u+MDsJdW8zDCdrct/p+7LcG7S7CT5YKu42j6lshMfUvgtGYMaZeuH7rpQHULZupPTQFqbS0w==}
+  '@journeyapps/wa-sqlite@2.0.11':
+    resolution: {integrity: sha512-Q512rHgtqc9yjJW64T7gqmZc214lgAw9TdT6VrbeYn4MA2fmvKoyrLOZv7NT7NlJBPX2MDM+dF2pLnLLEaJW2w==}
 
   '@jridgewell/gen-mapping@0.3.13':
     resolution: {integrity: sha512-2kkt/7niJ6MgEPxF0bYdQ6etZaA+fQvDcLKckhy1yIQOzaoKjBBjSj63/aLVjYE3qhRt5dvM+uUyfCg6UKCBbA==}
@@ -5881,8 +5881,8 @@ packages:
   '@poppinss/exception@1.2.3':
     resolution: {integrity: sha512-dCED+QRChTVatE9ibtoaxc+WkdzOSjYTKi/+uacHWIsfodVfpsueo3+DKpgU5Px8qXjgmXkSvhXvSCz3fnP9lw==}
 
-  '@powersync/sql-js@0.0.13':
-    resolution: {integrity: sha512-ebmex34/+OM9/rVEuvJzFe67Mt0WCT2jhWEP6bLW/KwJ8n7NKSB7mbUR+aESuTU5OMnz3kwx29hxIke9oMm9ig==}
+  '@powersync/sql-js@0.0.14':
+    resolution: {integrity: sha512-QqHhX/e5Jiq6bsB66uk35gKktxcgIO9BmgZEe07v7AdXKA93UFqvzmPIjgvherF4n1T/1Tc1V5lNkTv1VuF7/g==}
 
   '@quansync/fs@1.0.0':
     resolution: {integrity: sha512-4TJ3DFtlf1L5LDMaM6CanJ/0lckGNtJcMjQ1NAV6zDmA0tEHKZtxNKin8EgPaVX1YzljbxckyT2tJrpQKAtngQ==}
@@ -23275,7 +23275,7 @@ snapshots:
       '@types/yargs': 17.0.35
       chalk: 4.1.2
 
-  '@journeyapps/wa-sqlite@2.0.10': {}
+  '@journeyapps/wa-sqlite@2.0.11': {}
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
@@ -25769,7 +25769,7 @@ snapshots:
 
   '@poppinss/exception@1.2.3': {}
 
-  '@powersync/sql-js@0.0.13': {}
+  '@powersync/sql-js@0.0.14': {}
 
   '@quansync/fs@1.0.0':
     dependencies:
