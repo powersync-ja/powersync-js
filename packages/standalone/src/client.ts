@@ -217,7 +217,8 @@ export class PowerSyncClient {
   /**
    * Starts syncing the given Sync Streams.
    *
-   * Returns a callback to release subscriptions created by this call.
+   * Returns a {@link StreamLease} for the subscriptions created by this call. Call its `release()` method once they're
+   * no longer needed.
    */
   acquireStreams(streams: readonly StreamSubscription[], options: StreamLeaseOptions = {}): StreamLease {
     const normalized = normalizeSubscriptions(streams);
