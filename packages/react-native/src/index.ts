@@ -2,7 +2,7 @@
 export * from '@powersync/common';
 export * from '@powersync/react';
 
-export * from './db/PowerSyncDatabase';
-export { PowerSyncFetchImplementation } from './sync/stream/fetch';
-export * from './sync/stream/ReactNativeRemote';
-export * from './sync/stream/ReactNativeStreamingSyncImplementation';
+export * from './db/PowerSyncDatabase.js';
+export { PowerSyncFetchImplementation } from './sync/stream/fetch.js';
+export * from './sync/stream/ReactNativeRemote.js';
+export * from './sync/stream/ReactNativeStreamingSyncImplementation.js';
