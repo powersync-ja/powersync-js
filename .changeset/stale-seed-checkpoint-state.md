@@ -2,4 +2,4 @@
 '@powersync/shared-internals': patch
 ---
 
-Fix checkpoint requests failing with a stale "Closing sync stream network requests before retry." error after a stream subscription restarts the download iteration. Closes https://github.com/powersync-ja/powersync-js/issues/1225.
+Fix checkpoint requests failing with "Closing sync stream network requests before retry." when a stream subscription restarts the download iteration. They now wait for the next iteration. Closes https://github.com/powersync-ja/powersync-js/issues/1225.

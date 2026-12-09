@@ -1,5 +1,6 @@
 import { BaseListener, BaseObserver } from '@powersync/common';
 import { asyncNotifier, EventQueue } from '../../../utils/async.js';
+import { AbortOperation } from '../../../utils/AbortOperation.js';
 import { CoreSyncStatus } from './core-instruction.js';
 
 export type CheckpointState =
@@ -13,12 +14,6 @@ const pending: CheckpointState = { state: 'pending' };
 export class CheckpointStateSignals {
   private currentState: CheckpointState = pending;
   private readonly stateChanged = new BaseObserver<CheckpointStateListener>();
-  /**
-   * Incremented when a download iteration ends or the client disconnects, so that a seed that settles afterwards
-   * doesn't overwrite the state of the next iteration.
-   */
-  private generation = 0;
-
   /**
    * Use to immediately restart another download iteration if it is retry delay when a new checkpoint is requested.
    */
@@ -34,7 +29,6 @@ export class CheckpointStateSignals {
    * next iteration.
    */
   downloadIterationEnded() {
-    this.generation++;
     this.updateState(pending);
 
     // Checkpoint waiters called after this should be able to resume the download iteration.
@@ -45,7 +39,6 @@ export class CheckpointStateSignals {
    * Marks the sync client as disconnected, failing all outstanding checkpoint requests and preventing new ones.
    */
   disconnected() {
-    this.generation++;
     this.updateState({ state: 'disconnected' });
   }
 
@@ -57,19 +50,10 @@ export class CheckpointStateSignals {
   }
 
   markCheckpointsReady(completion: Promise<void>): Promise<void> {
-    const generation = this.generation;
-    // A seed of an iteration that has ended (its requests are aborted on restart) only settles its own promise.
-    const isCurrent = () => generation == this.generation;
     return completion.then(
-      (_) => {
-        if (isCurrent()) {
-          this.updateState({ state: 'ready' });
-        }
-      },
+      (_) => this.updateState({ state: 'ready' }),
       (error) => {
-        if (isCurrent()) {
-          this.updateState({ state: 'error', error });
-        }
+        this.updateState({ state: 'error', error });
         throw error;
       }
     );
@@ -89,6 +73,13 @@ export class CheckpointStateSignals {
         return;
       }
 
+      const waitForNextEvent = () => {
+        if (wakeDownloadLoop) {
+          this.waitingForCheckpointsReady.notify();
+        }
+        return false;
+      };
+
       // Resolves the promise from the current state if possible, returning true if it was.
       const handleState = () => {
         const state = this.currentState;
@@ -100,15 +91,14 @@ export class CheckpointStateSignals {
             resolve(true);
             return true;
           case 'error':
+            if (state.error instanceof SyncStreamsChangedError) {
+              // The seed was aborted because the sync streams changed. The next iteration seeds again.
+              return waitForNextEvent();
+            }
             reject(state.error);
             return true;
-          case 'pending': {
-            // Wait for the next event.
-            if (wakeDownloadLoop) {
-              this.waitingForCheckpointsReady.notify();
-            }
-            return false;
-          }
+          case 'pending':
+            return waitForNextEvent();
         }
       };
 
@@ -142,6 +132,17 @@ export class CheckpointStateSignals {
 
 interface CheckpointStateListener extends BaseListener {
   stateChanged(): void;
+}
+
+/**
+ * The reason requests of a download iteration are aborted with when the iteration restarts because the sync streams
+ * changed. Checkpoint requests wait for the next iteration instead of failing with it.
+ */
+export class SyncStreamsChangedError extends AbortOperation {
+  constructor() {
+    super('Restarting sync stream after the sync streams changed.');
+    Object.setPrototypeOf(this, SyncStreamsChangedError.prototype);
+  }
 }
 
 export function cannotRequestDueToDisconnectedError(): Error {

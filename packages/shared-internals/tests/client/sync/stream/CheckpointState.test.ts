@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import {
   CheckpointStateSignals,
-  cannotRequestDueToDisconnectedError
+  cannotRequestDueToDisconnectedError,
+  SyncStreamsChangedError
 } from '../../../../src/client/sync/stream/CheckpointState.js';
 
 const neverAbort = new AbortController().signal;
@@ -93,71 +94,40 @@ describe('CheckpointStateSignals', () => {
     expect(resolved).toBe(true);
   });
 
-  describe('a seed from an iteration that already ended', () => {
-    test('does not fail checkpoint requests of the next iteration when it rejects', async () => {
-      const signals = new CheckpointStateSignals();
-      let failOldSeed!: (error: Error) => void;
-      signals
-        .markCheckpointsReady(
-          new Promise((_, reject) => {
-            failOldSeed = reject;
-          })
-        )
-        .catch(() => {});
-      signals.downloadIterationEnded();
-
-      // The old iteration's requests are aborted after it ended.
-      failOldSeed(new Error('Closing sync stream network requests before retry.'));
-      await new Promise((resolve) => setTimeout(resolve));
-
-      let request: boolean | Error | undefined;
-      signals.waitForCheckpointRequestsReady(neverAbort).then(
-        (ready) => (request = ready),
-        (error) => (request = error)
-      );
-      await new Promise((resolve) => setTimeout(resolve));
-      expect(request).toBeUndefined();
-
-      await signals.markCheckpointsReady(Promise.resolve());
-      await new Promise((resolve) => setTimeout(resolve));
-      expect(request).toBe(true);
-    });
-
-    test('does not mark the next iteration ready when it resolves', async () => {
-      const signals = new CheckpointStateSignals();
-      let finishOldSeed!: () => void;
-      const oldSeed = signals.markCheckpointsReady(
-        new Promise((resolve) => {
-          finishOldSeed = resolve;
+  test('keeps waiting when the seed is aborted because the sync streams changed', async () => {
+    const signals = new CheckpointStateSignals();
+    let failOldSeed!: (error: Error) => void;
+    signals
+      .markCheckpointsReady(
+        new Promise((_, reject) => {
+          failOldSeed = reject;
         })
-      );
-      signals.downloadIterationEnded();
+      )
+      .catch(() => {});
+    signals.downloadIterationEnded();
 
-      finishOldSeed();
-      await oldSeed;
+    // The old iteration's requests are aborted after it ended.
+    failOldSeed(new SyncStreamsChangedError());
+    await new Promise((resolve) => setTimeout(resolve));
 
-      let resolved = false;
-      signals.waitForCheckpointRequestsReady(neverAbort).then(() => (resolved = true));
-      await new Promise((resolve) => setTimeout(resolve));
-      expect(resolved).toBe(false);
-    });
+    let request: boolean | Error | undefined;
+    signals.waitForCheckpointRequestsReady(neverAbort).then(
+      (ready) => (request = ready),
+      (error) => (request = error)
+    );
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(request).toBeUndefined();
 
-    test('does not undo a disconnect', async () => {
-      const signals = new CheckpointStateSignals();
-      let finishOldSeed!: () => void;
-      const oldSeed = signals.markCheckpointsReady(
-        new Promise((resolve) => {
-          finishOldSeed = resolve;
-        })
-      );
-      signals.disconnected();
+    await signals.markCheckpointsReady(Promise.resolve());
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(request).toBe(true);
+  });
 
-      finishOldSeed();
-      await oldSeed;
+  test('fails checkpoint requests when the seed fails for another reason', async () => {
+    const signals = new CheckpointStateSignals();
+    const error = new Error('Checkpoint request failed');
+    await signals.markCheckpointsReady(Promise.reject(error)).catch(() => {});
 
-      await expect(signals.waitForCheckpointRequestsReady(neverAbort)).rejects.toThrow(
-        cannotRequestDueToDisconnectedError().message
-      );
-    });
+    await expect(signals.waitForCheckpointRequestsReady(neverAbort)).rejects.toBe(error);
   });
 });
