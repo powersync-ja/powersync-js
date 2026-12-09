@@ -5,18 +5,18 @@ import { Readable } from 'node:stream';
 import { finished } from 'node:stream/promises';
 
 // When changing this version, run node download_core.js update_hashes
-const version = '0.5.4';
+const version = '0.5.5';
 const versionHashes = {
-  'powersync_x64.dll': '9a7fdd69481d0d0429c065efd7430cf12bc2e073998ba2c57471a65731670824',
-  'powersync_x86.dll': 'b8d94b31cfa93b09fdf4ef7723e321efb36cdedd6eff90e62c09555640c52fea',
-  'powersync_aarch64.dll': '09dd3d90ffebd8bba453ff19533a926d0164f751a4fd80cfd0bb1bd16224d779',
-  'libpowersync_x86.linux.so': 'fd749210142e1d4afe159fd36f69f9fc46b25526cb1564b49763952af134eba6',
-  'libpowersync_x64.linux.so': '6f7598882698302e4fbd12d87a24dd02ec0d1c3e6bd73f1a53aebda23f44cb46',
-  'libpowersync_aarch64.linux.so': '9c0fcaff33696c6a250c8a148207c3d7cd6665dcd862150f07452743053edfc6',
-  'libpowersync_armv7.linux.so': 'b37aa63a5606a1821a3a9c7f817dbb399e5784a97a396f9701a29c8da66cbc5a',
-  'libpowersync_riscv64gc.linux.so': '96a586ed5a69c1943d192a59bef57745622c6556ee6ea77b8f37518bca33e570',
-  'libpowersync_x64.macos.dylib': 'c91eaa533d2a30649766a84067d136d975a55c38a3267ef0649c4c0b658e4475',
-  'libpowersync_aarch64.macos.dylib': 'e85ce5ba226e1eb84320737f9bf55f09e6bc9e0e786e1f27acfbc8fac19b813a'
+  'powersync_x64.dll': '849aa1ca9bc2fbf11c989aa006e647770fc2a352b031b4ca20eb4d243fa8ad5f',
+  'powersync_x86.dll': '3c14595474fdbfb1957e0b0af47cfac57d69ea08bf00926b97319d9db6ee6db6',
+  'powersync_aarch64.dll': '7d01976eb36e780adaaae1fcd6f7e97a9a046a1e43c42fef9d9eca2ddfe3d73b',
+  'libpowersync_x86.linux.so': '1ff6b3c32e4c0621ebe4874f6029ec690f696eb565462f0b649b3f32dbdbb438',
+  'libpowersync_x64.linux.so': '9593a7f67a7c7291891efd7ddea24e400112ac68aa514092c3df4867b245bdfa',
+  'libpowersync_aarch64.linux.so': '351731768e7f65748192d57d8006bc0d24e128d1016e1283804c99581da4345d',
+  'libpowersync_armv7.linux.so': '4a54e7d70c293f25bfa15261ae34dd8a745989095f1a5f0cc144df02c630fc78',
+  'libpowersync_riscv64gc.linux.so': 'd9afccd1da2a9a22f600ab24db0299ac8d956474908a9254bb5d104822a311c2',
+  'libpowersync_x64.macos.dylib': '773e58d74f5e10020919b312184a47f683fa5f1425ef135087b3dcd890e72688',
+  'libpowersync_aarch64.macos.dylib': 'd4e83235fe5136b345ad942a56097c58aa4a86d28949c5a89d458aed4d6929ab'
 };
 
 const assets = Object.keys(versionHashes);
