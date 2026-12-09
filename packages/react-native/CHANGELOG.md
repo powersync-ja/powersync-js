@@ -1,5 +1,13 @@
 # @powersync/react-native
 
+## 2.4.4
+
+### Patch Changes
+
+- d69da97: Update PowerSync SQLite core extension version to 0.5.5 ([release notes](https://github.com/powersync-ja/powersync-sqlite-core/releases/tag/v0.5.5)).
+- 3a24022: Fix type declarations under `"moduleResolution": "node16"` / `"nodenext"`: relative imports now include `.js` extensions, so exports like `PowerSyncDatabase` resolve.
+  - @powersync/react@2.3.1
+
 ## 2.4.3
 
 ### Patch Changes

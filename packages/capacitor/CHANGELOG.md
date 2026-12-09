@@ -1,5 +1,13 @@
 # @powersync/capacitor
 
+## 0.10.3
+
+### Patch Changes
+
+- d69da97: Update PowerSync SQLite core extension version to 0.5.5 ([release notes](https://github.com/powersync-ja/powersync-sqlite-core/releases/tag/v0.5.5)).
+- Updated dependencies [d69da97]
+  - @powersync/web@2.7.2
+
 ## 0.10.2
 
 ### Patch Changes
