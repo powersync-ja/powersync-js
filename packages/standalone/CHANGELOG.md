@@ -1,5 +1,11 @@
 # @powersync/standalone-client
 
+## 0.1.3
+
+### Patch Changes
+
+- f6c8616: Fix the `acquireStreams` documentation: it returns a `StreamLease`, not a callback.
+
 ## 0.1.2
 
 ### Patch Changes

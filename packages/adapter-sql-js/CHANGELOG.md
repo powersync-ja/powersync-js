@@ -1,5 +1,11 @@
 # @powersync/adapter-sql-js
 
+## 0.0.30
+
+### Patch Changes
+
+- d69da97: Update PowerSync SQLite core extension version to 0.5.5 ([release notes](https://github.com/powersync-ja/powersync-sqlite-core/releases/tag/v0.5.5)).
+
 ## 0.0.29
 
 ### Patch Changes
