@@ -522,7 +522,7 @@ export abstract class BasePowerSyncDatabase<Options extends BasePowerSyncDatabas
     return this.readTransaction(async (tx) => {
       if (includeSize) {
         const row = await tx.get<{ size: number; count: number }>(
-          `SELECT SUM(cast(data as blob) + 20) as size, count(*) as count FROM ${PSInternalTable.CRUD}`
+          `SELECT SUM(length(cast(data as blob)) + 20) as size, count(*) as count FROM ${PSInternalTable.CRUD}`
         );
 
         return new UploadQueueStats(row.count ?? 0, row.size ?? 0);
