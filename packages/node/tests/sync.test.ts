@@ -138,6 +138,9 @@ describe('Sync', () => {
         checkpointRequests.waitForNotification(neverAbort).finally(() => (didPostCheckpointRequestAgain = true));
 
         while (!didPostCheckpointRequestAgain) {
+          // Keep the stream alive so that the idle timeout doesn't reconnect: we want to count retries, not the initial
+          // checkpoint requests made after reconnecting.
+          syncService.pushLine({ token_expires_in: 3600 });
           await vi.advanceTimersToNextTimerAsync();
         }
       }
