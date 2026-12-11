@@ -1,5 +1,12 @@
 # @powersync/adapter-sql-js
 
+## 0.0.31
+
+### Patch Changes
+
+- Updated dependencies [880dae2]
+  - @powersync/shared-internals@1.6.2
+
 ## 0.0.30
 
 ### Patch Changes

@@ -1,5 +1,13 @@
 # @powersync/react-native
 
+## 2.4.5
+
+### Patch Changes
+
+- Updated dependencies [880dae2]
+  - @powersync/shared-internals@1.6.2
+  - @powersync/react@2.3.1
+
 ## 2.4.4
 
 ### Patch Changes

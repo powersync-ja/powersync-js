@@ -1,5 +1,12 @@
 # @powersync/web
 
+## 2.7.3
+
+### Patch Changes
+
+- Updated dependencies [880dae2]
+  - @powersync/shared-internals@1.6.2
+
 ## 2.7.2
 
 ### Patch Changes
