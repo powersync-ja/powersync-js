@@ -31,7 +31,7 @@ import {
 import { asyncNotifier, runWithTimeout } from '../../../utils/async.js';
 import { JavaScriptSyncState, SyncStatusSnapshot } from '../../../db/crud/SyncStatus.js';
 import { DEFAULT_CONNECT_TIMEOUT_MS, ResolvedSyncOptions } from '../options.js';
-import { CheckpointStateSignals, isCheckpointRequestApplied } from './CheckpointState.js';
+import { CheckpointStateSignals, isCheckpointRequestApplied, SyncStreamsChangedError } from './CheckpointState.js';
 import { InternalConnector } from '../../InternalConnector.js';
 
 /**
@@ -555,7 +555,11 @@ The next upload iteration will be delayed.`
         this.notifyCompletedUploads = undefined;
 
         if (!signal.aborted) {
-          nestedAbortController.abort(new AbortOperation('Closing sync stream network requests before retry.'));
+          nestedAbortController.abort(
+            result?.immediateRestart == true
+              ? new SyncStreamsChangedError()
+              : new AbortOperation('Closing sync stream network requests before retry.')
+          );
           nestedAbortController = new AbortController();
         }
 

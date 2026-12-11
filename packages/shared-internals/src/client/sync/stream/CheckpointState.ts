@@ -1,5 +1,6 @@
 import { BaseListener, BaseObserver } from '@powersync/common';
 import { asyncNotifier, EventQueue } from '../../../utils/async.js';
+import { AbortOperation } from '../../../utils/AbortOperation.js';
 import { CoreSyncStatus } from './core-instruction.js';
 
 export type CheckpointState =
@@ -13,7 +14,6 @@ const pending: CheckpointState = { state: 'pending' };
 export class CheckpointStateSignals {
   private currentState: CheckpointState = pending;
   private readonly stateChanged = new BaseObserver<CheckpointStateListener>();
-
   /**
    * Use to immediately restart another download iteration if it is retry delay when a new checkpoint is requested.
    */
@@ -73,6 +73,13 @@ export class CheckpointStateSignals {
         return;
       }
 
+      const waitForNextEvent = () => {
+        if (wakeDownloadLoop) {
+          this.waitingForCheckpointsReady.notify();
+        }
+        return false;
+      };
+
       // Resolves the promise from the current state if possible, returning true if it was.
       const handleState = () => {
         const state = this.currentState;
@@ -84,15 +91,14 @@ export class CheckpointStateSignals {
             resolve(true);
             return true;
           case 'error':
+            if (state.error instanceof SyncStreamsChangedError) {
+              // The seed was aborted because the sync streams changed. The next iteration seeds again.
+              return waitForNextEvent();
+            }
             reject(state.error);
             return true;
-          case 'pending': {
-            // Wait for the next event.
-            if (wakeDownloadLoop) {
-              this.waitingForCheckpointsReady.notify();
-            }
-            return false;
-          }
+          case 'pending':
+            return waitForNextEvent();
         }
       };
 
@@ -126,6 +132,17 @@ export class CheckpointStateSignals {
 
 interface CheckpointStateListener extends BaseListener {
   stateChanged(): void;
+}
+
+/**
+ * The reason requests of a download iteration are aborted with when the iteration restarts because the sync streams
+ * changed. Checkpoint requests wait for the next iteration instead of failing with it.
+ */
+export class SyncStreamsChangedError extends AbortOperation {
+  constructor() {
+    super('Restarting sync stream after the sync streams changed.');
+    Object.setPrototypeOf(this, SyncStreamsChangedError.prototype);
+  }
 }
 
 export function cannotRequestDueToDisconnectedError(): Error {
