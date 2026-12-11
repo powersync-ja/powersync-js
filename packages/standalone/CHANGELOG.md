@@ -1,5 +1,12 @@
 # @powersync/standalone-client
 
+## 0.1.4
+
+### Patch Changes
+
+- Updated dependencies [880dae2]
+  - @powersync/shared-internals@1.6.2
+
 ## 0.1.3
 
 ### Patch Changes

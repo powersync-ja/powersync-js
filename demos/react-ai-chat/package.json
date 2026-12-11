@@ -23,7 +23,7 @@
     "@fontsource-variable/figtree": "^5.3.0",
     "@fontsource-variable/jetbrains-mono": "^5.3.0",
     "@powersync/react": "^2.3.1",
-    "@powersync/web": "^2.7.2",
+    "@powersync/web": "^2.7.3",
     "ai": "^7.0.142",
     "express": "^5.3.0",
     "jose": "^6.2.12",
