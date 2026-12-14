@@ -4,6 +4,20 @@ import { databaseTest } from './utils.js';
 import { PowerSyncDatabase } from '../lib/index.js';
 import type { RawTable } from '../../common/src/db/schema/RawTable.js';
 
+databaseTest('getUploadQueueStats includes the size of pending changes', async ({ database }) => {
+  await database.init();
+  let stats = await database.getUploadQueueStats(true);
+  expect(stats.count).toBe(0);
+  expect(stats.size).toBe(0);
+
+  await database.execute('INSERT INTO lists (id, name) VALUES (uuid(), ?)', ['x'.repeat(1000)]);
+  await database.execute('DELETE FROM lists');
+
+  stats = await database.getUploadQueueStats(true);
+  expect(stats.count).toBe(2);
+  expect(stats.size).toBeGreaterThan(1000);
+});
+
 databaseTest('include metadata', async ({ database }) => {
   await database.init();
   const schema = new Schema({
