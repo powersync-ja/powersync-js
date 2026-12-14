@@ -1,3 +1,4 @@
+use crate::sync_threads::JsConnection;
 use powersync::error::PowerSyncError;
 use powersync::{PowerSyncDatabase, PriorityStatus, SyncStatusData};
 use serde::ser::{SerializeSeq, SerializeStruct};
@@ -12,6 +13,11 @@ use tokio_stream::StreamExt;
 pub struct TauriDatabaseState {
     pub database: PowerSyncDatabase,
     pub event_key: i32,
+    /// The connection established by calling `connect()` in JavaScript, if any.
+    ///
+    /// This is an async mutex so that `connect()` and `disconnect()` calls from JavaScript are
+    /// applied one after the other, in the order in which they were made.
+    pub js_connection: tokio::sync::Mutex<Option<Arc<JsConnection>>>,
     forward_updates: JoinHandle<()>,
     forward_sync_status: JoinHandle<()>,
 }
@@ -68,6 +74,7 @@ impl TauriDatabaseState {
         Self {
             database: source,
             event_key,
+            js_connection: Default::default(),
             forward_updates,
             forward_sync_status,
         }
