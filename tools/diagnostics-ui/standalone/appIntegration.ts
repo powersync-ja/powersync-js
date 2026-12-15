@@ -1,6 +1,8 @@
 /**
  * `SdkIntegration` for a page served by the app itself: a native SDK (Swift, Kotlin) runs a small
- * HTTP server in the app and serves this page next to its endpoints.
+ * HTTP server in the app. It serves a short HTML page that loads this page's script and stylesheet
+ * from the hosted build (GitHub Pages), next to the endpoints below. The page has the app's origin,
+ * so the relative paths below reach the app.
  *
  * - `GET  __powersync/host.json`: `{ protocol, sdk }`. Its presence is how this page detects the host.
  * - `POST __powersync/rpc`: `{ method, params }` → `{ result }` or `{ error: { message } }`.

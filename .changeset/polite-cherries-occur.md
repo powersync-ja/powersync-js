@@ -2,4 +2,4 @@
 '@powersync/diagnostics-ui': patch
 ---
 
-Connect the DevTools page to a native app that serves it, such as a Swift app.
+Connect the DevTools page to native apps, such as Swift apps, which load it from GitHub Pages.
