@@ -12,6 +12,10 @@ pub enum PowerSyncTauriError {
     IllegalHandleType,
     #[error("Could not obtain connection within timeout")]
     TimeoutExpired,
+    #[error("Sync thread {0} is not registered for this database (it may have been closed).")]
+    NoSuchSyncThread(u64),
+    #[error("Invalid options passed to connect(): {0}")]
+    InvalidConnectOptions(String),
 }
 
 impl Serialize for PowerSyncTauriError {

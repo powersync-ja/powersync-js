@@ -27,8 +27,12 @@ pub enum SharedWithJavaScript {
 
 impl SharedWithJavaScript {
     pub fn as_database(&self) -> Result<&PowerSyncDatabase> {
+        Ok(&self.as_database_state()?.database)
+    }
+
+    pub fn as_database_state(&self) -> Result<&Arc<TauriDatabaseState>> {
         match self {
-            Self::Database(database) => Ok(&database.database),
+            Self::Database(database) => Ok(database),
             _ => Err(PowerSyncTauriError::IllegalHandleType),
         }
     }
