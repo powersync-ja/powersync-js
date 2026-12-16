@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { serializeErrorForRelay } from '../../src/utils/error-serialization.js';
+import { restoreRelayedError, serializeErrorForRelay } from '../../src/utils/error-serialization.js';
 
 function corruptError() {
   const error = new Error('powersync_control: internal SQLite call returned CORRUPT') as Error & {
@@ -143,5 +143,27 @@ describe('serializeErrorForRelay', () => {
 
     const serialized = serializeErrorForRelay(error);
     expect(serialized.state).toBe('partial');
+  });
+});
+
+describe('restoreRelayedError', () => {
+  it('restores an error with its name, stack, code and cause', () => {
+    const original = corruptError();
+    original.name = 'SQLiteError';
+    const restored = restoreRelayedError(structuredClone(serializeErrorForRelay(original))) as typeof original;
+
+    expect(restored).toBeInstanceOf(Error);
+    expect(restored.name).toBe('SQLiteError');
+    expect(restored.message).toBe(original.message);
+    expect(restored.stack).toBe(original.stack);
+    expect(restored.code).toBe('SQLITE_CORRUPT');
+    expect(restored.cause).toBeInstanceOf(Error);
+    expect((restored.cause as Error).message).toBe('disk I/O error');
+  });
+
+  it('returns other values unchanged', () => {
+    const error = new Error('x');
+    expect(restoreRelayedError(error)).toBe(error);
+    expect(restoreRelayedError('x')).toBe('x');
   });
 });
