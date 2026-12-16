@@ -1,5 +1,27 @@
 # @powersync/node
 
+## 1.4.1
+
+### Patch Changes
+
+- d69da97: Update PowerSync SQLite core extension version to 0.5.5 ([release notes](https://github.com/powersync-ja/powersync-sqlite-core/releases/tag/v0.5.5)).
+
+## 1.4.0
+
+### Minor Changes
+
+- a3677cb: Add `journalSizeLimit` (default 6 MB) and `cacheSizeKb` (default 50 MB) options.
+
+## 1.3.2
+
+### Patch Changes
+
+- 4872d07: Managed tables (the `direct` table option) are now in [beta](https://docs.powersync.com/resources/feature-status).
+- Updated dependencies [4872d07]
+- Updated dependencies [9e38386]
+  - @powersync/common@2.5.1
+  - @powersync/shared-internals@1.6.1
+
 ## 1.3.1
 
 ### Patch Changes

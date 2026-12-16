@@ -42,7 +42,10 @@ export default defineConfig({
 To get per-bucket totals in the Buckets tab, enable the core diagnostics stream when you connect:
 
 ```ts
-await db.connect(connector, { diagnostics: true });
+await db.connect({
+  ...
+  diagnostics: true
+});
 ```
 
 Start the dev server and open your app. The first time, Vite DevTools asks you to confirm the browser with a code from your terminal. Then the dock at the bottom of the page shows a **PowerSync** entry.
@@ -57,7 +60,10 @@ Option: `powersyncDevtools({ title: 'PowerSync' })` sets the dock title.
 import { PowerSyncDatabase } from '@powersync/node';
 
 const db = new PowerSyncDatabase({ schema, database: { dbFilename: 'app.db' } });
-await db.connect(connector, { diagnostics: true });
+await db.connect({
+  ...
+  diagnostics: true
+});
 
 if (process.env.NODE_ENV !== 'production') {
   const { enablePowerSyncDiagnostics } = await import('@powersync/diagnostics/node');
@@ -105,7 +111,7 @@ import { usePowerSyncDevTools } from '@powersync/diagnostics/react-native';
 usePowerSyncDevTools(db);
 ```
 
-The hook is a no-op in production builds, and bundlers leave its code out. For per-bucket download totals, connect with `db.connect(connector, { diagnostics: __DEV__ })`.
+The hook is a no-op in production builds, and bundlers leave its code out. For per-bucket download totals, pass `diagnostics: __DEV__` when you connect.
 
 Start the app with `WITH_ROZENITE=true` (for example `WITH_ROZENITE=true npx expo run:ios`), open React Native DevTools (press `j` in the Metro terminal), select **Rozenite**, then **PowerSync**.
 
@@ -136,6 +142,8 @@ await integration.close();
 The port can run any SQL and read the sync token, so `attachIframe` only hands it to a page from the origin of the iframe's `src`. The `targetOrigin` option allows a different origin. The `onHandOff` option is called each time `attachIframe` hands the page a port, for example to hide a loading state.
 
 **Clear & re-sync** in DevTools deletes the local rows, which is slow on a large database. A host with a throwaway client, like the PowerSync Dashboard, can pass `attachIframe` a wrapper whose `action` handles `clearData` itself and whose other methods call the integration's. Write each method out, because `{ ...integration }` copies none of them and TypeScript does not catch it. Do not delete a real app's database files, because the client would get a new client id. `disconnectAndClear()` keeps the existing one.
+
+A host that has the deployed Sync Config, like the PowerSync Dashboard, can add its Sync Streams to what its wrapper's `getInfo` returns, as `streamDefinitions: [{ name, parameters }]`. The Streams tab then suggests them in its subscribe form and shows the parameters each one reads.
 
 ## MCP
 

@@ -1,5 +1,26 @@
 # @powersync/capacitor
 
+## 0.10.3
+
+### Patch Changes
+
+- d69da97: Update PowerSync SQLite core extension version to 0.5.5 ([release notes](https://github.com/powersync-ja/powersync-sqlite-core/releases/tag/v0.5.5)).
+- Updated dependencies [d69da97]
+  - @powersync/web@2.7.2
+
+## 0.10.2
+
+### Patch Changes
+
+- 4872d07: Managed tables (the `direct` table option) are now in [beta](https://docs.powersync.com/resources/feature-status).
+- 9e38386: Doc comments, log messages, error messages and README examples now describe authenticators and mutation uploaders alongside backend connectors. Also fixes Tauri README example: now connects with an authenticator and an uploader, since the backend connector is no longer supported.
+- Updated dependencies [ad83c64]
+- Updated dependencies [4872d07]
+- Updated dependencies [9e38386]
+- Updated dependencies [528118a]
+  - @powersync/web@2.7.1
+  - @powersync/shared-internals@1.6.1
+
 ## 0.10.1
 
 ### Patch Changes

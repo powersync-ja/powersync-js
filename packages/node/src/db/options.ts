@@ -43,6 +43,21 @@ export type NodeDatabaseImplementation = BetterSqlite3Options | NodeSqliteOption
  * @public
  */
 export interface NodeSQLOpenOptions extends SQLOpenOptions {
+  // TODO: Potentially share common options with CapacitorSQLiteOptions/RN's SqliteOptions?
+  /**
+   * Journal/WAL size limit. Defaults to 6MB.
+   * The WAL may grow larger than this limit during writes, but SQLite will
+   * attempt to truncate the file afterwards.
+   */
+  journalSizeLimit?: number;
+
+  /**
+   * Maximum SQLite cache size. Defaults to 50MB.
+   *
+   * For details, see: https://www.sqlite.org/pragma.html#pragma_cache_size
+   */
+  cacheSizeKb?: number;
+
   implementation?: NodeDatabaseImplementation;
 
   /**
