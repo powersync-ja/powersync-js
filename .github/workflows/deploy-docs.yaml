@@ -3,6 +3,7 @@ name: Deploy docs to GitHub Pages
 on:
   push:
     branches: ['docs', 'main']
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -44,7 +45,15 @@ jobs:
           # The workflow only grants contents: read, so this token cannot write anything.
           GITHUB_TOKEN: ${{ github.token }}
       - name: Build Docs
+        # Forks without the docs variables deploy only the DevTools page.
+        if: ${{ vars.GH_URL != '' }}
         run: pnpm docs:build
+      - name: Add DevTools page
+        # Native SDKs serve a small page that loads devtools.js and devtools.css from here.
+        # One folder per DevTools protocol version.
+        run: |
+          mkdir -p docs/build/devtools
+          cp -R tools/diagnostics-ui/dist/standalone docs/build/devtools/v1
       - uses: actions/upload-pages-artifact@v5
         with:
           path: ./docs/build
