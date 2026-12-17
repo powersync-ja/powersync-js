@@ -1,0 +1,9 @@
+@import '@fontsource/rubik/400.css';
+@import '@fontsource/rubik/500.css';
+
+body {
+  margin: 0;
+  background: #121212;
+  color: white;
+  font-family: Rubik, sans-serif;
+}

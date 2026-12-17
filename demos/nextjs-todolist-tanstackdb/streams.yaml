@@ -1,0 +1,7 @@
+config:
+  edition: 3
+streams:
+  everything:
+    queries:
+      - SELECT * FROM lists
+      - SELECT * FROM todos

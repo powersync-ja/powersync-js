@@ -1,0 +1,19 @@
+replication:
+  connections:
+    - type: postgresql
+      uri: postgresql://postgres:demo@postgres:5432/postgres
+      sslmode: disable
+storage:
+  type: postgresql
+  uri: postgresql://postgres:demo@postgres:5432/powersync_storage
+  sslmode: disable
+sync_config:
+  path: ./streams.yaml
+port: 8080
+client_auth:
+  jwks:
+    keys:
+      - { kty: oct, alg: HS256, kid: demo, k: ZGVtby1vbmx5LWxvY2FsLXBvd2Vyc3luYy1zc3ItcHJvb2Y }
+  audience: [ssr-demo]
+telemetry:
+  disable_telemetry_sharing: true
