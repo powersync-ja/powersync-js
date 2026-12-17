@@ -1,38 +1,65 @@
-# Next.js todo list with TanStack DB and PowerSync Direct
+# PowerSync + Next.js + TanStack DB Todo List Demo
 
-The server syncs the first list through PowerSync Direct. The browser displays the server result while it starts its own sync.
+## Overview
 
-## Run locally
+The server renders the page with data from [PowerSync In-Memory Collection](https://tanstack.com/db/latest/docs/collections/powersync-direct-collection), so tasks show before the browser connects to PowerSync. The browser then starts its own sync and switches to live data without the list going blank.
 
-Use Node.js 24 or newer, pnpm, Docker Compose and a browser that supports `Map.prototype.getOrInsertComputed`. The server loads a polyfill for this method on Node.js 24. You can copy this folder and run it on its own.
+Docker Compose runs Postgres and the PowerSync Service locally. You can copy this directory and run it on its own.
 
-```sh
+## Run Demo
+
+### Prerequisites
+
+- Node.js 24 or newer and [pnpm](https://pnpm.io/installation)
+- [Docker](https://www.docker.com/) with Docker Compose
+
+From the repository root, switch to the demo directory and install the dependencies.
+
+```bash
+cd demos/nextjs-todolist-tanstackdb
 pnpm install
+```
+
+Start the local services and run the development server.
+
+```bash
 docker compose up -d --wait
 pnpm dev
 ```
 
-Open [the demo with sync paused](http://127.0.0.1:5192/?hold=1). For a production build, run `pnpm build` followed by `pnpm start`. Stop the app with Ctrl+C and the backend with `docker compose down`.
+Open [http://127.0.0.1:5192](http://127.0.0.1:5192). Browser sync starts automatically.
 
-**Local use only.** The signing key is public and anyone with access can read and write all tasks. Authenticate requests and apply the same access rules to server queries, writes and Sync Streams before deploying.
+**Local use only.** The demo uses a public signing key. Anyone with access can read and write all tasks.
 
-## Try it
+## Try Server-Side Rendering
 
-The server sends query results before the browser has the underlying rows. This demo keeps editing disabled until browser sync is live so you can see your changes as they sync back.
+1. Open [the demo with browser sync paused](http://127.0.0.1:5192/?hold=1). View the page source and search for “Record the walkthrough” to see the task in the HTML.
+2. Use the back arrow to open **Todo Lists**, then select **Design reviews**. The browser fetches the list from `/snapshot`. The counter at the bottom increases.
+3. Open [a second tab](http://127.0.0.1:5192/). Once sync is live, open **Design reviews** and check a task.
+4. Click **Start sync** in the paused tab. The task updates and editing becomes available. Switching lists now leaves the counter unchanged.
 
-1. View the page source and search for “Record the walkthrough”. The task is already in the HTML.
-2. Use the back arrow to open **Todo Lists**, then choose **Design reviews**. The browser fetches that list from `/snapshot`. The counter tracks these requests.
-3. Open [a second tab](http://127.0.0.1:5192/) and edit a task in Design reviews once sync starts.
-4. Click **Start sync** in the paused tab. The task updates. Switch lists again and the counter stays flat.
+The demo uses eager sync by default. To repeat the steps with on-demand sync, open [the paused on-demand demo](http://127.0.0.1:5192/?mode=on-demand&hold=1).
 
-Once connected, use **+** to add a task or a list. Check off a task and return to **Todo Lists** to see the updated counts. Deleting a list also removes its tasks.
+## How It Works
 
-Try [on-demand mode](http://127.0.0.1:5192/?mode=on-demand&hold=1) or use the default eager mode. Both subscribe to the same full stream because the list overview counts tasks across all lists.
+The [page](src/app/page.tsx) loads the first list on the server. [SystemProvider](src/components/providers/SystemProvider.tsx) hydrates TanStack DB before rendering the list.
 
-## How it works
+Each [server request](src/library/data.server.ts) starts a new sync and waits up to five seconds for the [queries](src/library/powersync/Queries.ts). Both modes subscribe to the full demo stream because the list overview counts tasks across all lists.
 
-The [page](src/app/page.tsx) loads a [snapshot](src/library/data.server.ts) using a new TanStack DB client per request. The server creates a PowerSync client for the request, subscribes to the everything stream and waits up to five seconds for the queries. It sends only the list summaries and the selected tasks. The page passes the results to [SystemProvider](src/components/providers/SystemProvider.tsx), which hydrates the browser client.
+The [browser](src/library/powersync/PowerSync.ts) receives the query results and starts its own sync. Editing stays disabled until the underlying rows are available. Writes go to Postgres through `/write` and sync back through PowerSync.
 
-The [browser client](src/library/powersync/PowerSync.ts) starts a separate sync. The [widget](src/components/widgets/TodoListsWidget.tsx) uses the same [queries](src/library/powersync/Queries.ts) before and after sync. Edits go to Postgres through `/write` and return through PowerSync.
+## Production Build
 
-Each server snapshot downloads the stream again, including requests to `/snapshot` before browser sync is ready. This works for the small demo dataset. For larger datasets, scope the streams to the page or load the initial rows from your backend. The server releases its subscription after each read. The browser receives query results only and starts syncing from scratch.
+Stop the development server with Ctrl+C, then run the production build locally.
+
+```bash
+pnpm build
+pnpm start
+```
+
+When you're done, stop the app with Ctrl+C and run `docker compose down` to stop the local services.
+
+## Learn More
+
+- [PowerSync and TanStack DB](https://docs.powersync.com/client-sdks/frameworks/tanstack#tanstack-db)
+- [TanStack DB SSR and Hydration](https://tanstack.com/db/latest/docs/guides/ssr)

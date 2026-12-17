@@ -197,7 +197,7 @@ export function TodoListsWidget({ mode: requestedMode, hold }: TodoListsProps) {
           </>
         )}
         <Box component="footer" sx={{ color: 'text.secondary', typography: 'body2' }}>
-          PowerSync Direct · Next.js · {mode} sync · Server snapshots after hydration <b>{reads}</b>
+          PowerSync In-Memory Collection · Next.js · {mode} sync · Server snapshots after hydration <b>{reads}</b>
           <Stack direction="row" spacing={2} sx={{ mt: 1 }}>
             <Link href={mode === 'eager' ? '/?hold=1' : '/?mode=on-demand&hold=1'}>Restart paused</Link>
             <Link href={mode === 'eager' ? '/?mode=on-demand&hold=1' : '/?hold=1'}>

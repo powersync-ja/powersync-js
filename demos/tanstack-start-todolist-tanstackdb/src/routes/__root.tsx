@@ -8,7 +8,7 @@ export const Route = createRootRouteWithContext<{ dbClient: DbClient }>()({
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: 'PowerSync Direct · TanStack Start SSR' }
+      { title: 'PowerSync In-Memory Collection · TanStack Start SSR' }
     ],
     links: [
       { rel: 'stylesheet', href: css },
