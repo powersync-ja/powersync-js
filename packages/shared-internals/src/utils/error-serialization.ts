@@ -111,6 +111,21 @@ export function serializeErrorForRelay(value: unknown): SerializedRelayError {
   }
 }
 
+/**
+ * Turns the result of {@link serializeErrorForRelay} back into an `Error`. Other values are returned unchanged.
+ */
+export function restoreRelayedError(value: unknown): unknown {
+  if (!isSerializedRelayError(value)) return value;
+
+  const error = new Error(value.message) as Error & { code?: string | number; status?: number; cause?: unknown };
+  error.name = value.name;
+  if (value.stack !== undefined) error.stack = value.stack;
+  if (value.code !== undefined) error.code = value.code;
+  if (value.status !== undefined) error.status = value.status;
+  if (value.cause !== undefined) error.cause = restoreRelayedError(value.cause);
+  return error;
+}
+
 export function isSerializedRelayError(value: unknown): value is SerializedRelayError {
   return typeof value === 'object' && value !== null && (value as SerializedRelayError)[RELAY_ERROR_MARKER] === true;
 }
