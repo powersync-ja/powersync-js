@@ -1,6 +1,6 @@
 {
   "name": "@powersync/web",
-  "version": "2.7.2",
+  "version": "2.7.3",
   "description": "PowerSync Web SDK",
   "main": "lib/index.js",
   "module": "lib/index.js",
@@ -65,7 +65,7 @@
   "license": "Apache-2.0",
   "peerDependencies": {
     "@powersync/common": "workspace:^2.5.1",
-    "@powersync/shared-internals": "workspace:^1.6.1"
+    "@powersync/shared-internals": "workspace:^1.6.2"
   },
   "dependencies": {
     "@powersync/common": "workspace:*",
