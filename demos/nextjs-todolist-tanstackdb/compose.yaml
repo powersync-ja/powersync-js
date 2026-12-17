@@ -12,7 +12,7 @@ services:
       interval: 2s
       retries: 20
   powersync:
-    image: journeyapps/powersync-service:1.27.0
+    image: journeyapps/powersync-service:latest
     depends_on:
       postgres:
         condition: service_healthy
