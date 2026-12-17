@@ -1,5 +1,17 @@
 # @powersync/capacitor
 
+## 0.10.4
+
+### Patch Changes
+
+- c49acba: Support Android Gradle Plugin 9 (Capacitor 9). The plugin's release build type now uses `proguard-android-optimize.txt`, as AGP 9 rejects `proguard-android.txt`. The plugin also ships consumer R8 rules, so minified release builds (the Capacitor 9 default) no longer fail on missing annotation classes referenced by Tink, which `@capacitor-community/sqlite` brings in.
+- Updated dependencies [416fdc8]
+- Updated dependencies [880dae2]
+- Updated dependencies [53682d7]
+- Updated dependencies [a864a6b]
+  - @powersync/shared-internals@1.6.2
+  - @powersync/web@2.7.3
+
 ## 0.10.3
 
 ### Patch Changes

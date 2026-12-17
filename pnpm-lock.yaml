@@ -339,7 +339,7 @@ importers:
         specifier: workspace:*
         version: link:../shared-internals
       '@powersync/web':
-        specifier: workspace:^2.7.2
+        specifier: workspace:^2.7.3
         version: link:../web
     devDependencies:
       '@capacitor-community/sqlite':
@@ -526,7 +526,7 @@ importers:
         specifier: workspace:*
         version: link:../../tools/diagnostics
       '@powersync/shared-internals':
-        specifier: workspace:^1.6.1
+        specifier: workspace:^1.6.2
         version: link:../shared-internals
       '@vueuse/core':
         specifier: ^14.2.1
@@ -754,7 +754,7 @@ importers:
         specifier: workspace:*
         version: link:../react
       '@powersync/shared-internals':
-        specifier: workspace:^1.6.1
+        specifier: workspace:^1.6.2
         version: link:../shared-internals
       '@tanstack/react-query':
         specifier: ^5.70.0
@@ -809,7 +809,7 @@ importers:
   packages/vue:
     dependencies:
       '@powersync/shared-internals':
-        specifier: workspace:^1.6.1
+        specifier: workspace:^1.6.2
         version: link:../shared-internals
     devDependencies:
       '@powersync/common':
@@ -13330,6 +13330,7 @@ packages:
   marked-terminal@7.3.0:
     resolution: {integrity: sha512-t4rBvPsHc57uE/2nJOLmMbZCQ4tgAccAED3ngXQqW6g+TxA488JzJ+FK3lQkzBQOI1mRV/r/Kq+1ZlJ4D0owQw==}
     engines: {node: '>=16.0.0'}
+    deprecated: Contains a bug, please upgrade to 7.3.1
     peerDependencies:
       marked: '>=1 <16'
 
