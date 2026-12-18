@@ -766,9 +766,13 @@ describe('attachment queue - connection status', () => {
     (db as BasePowerSyncDatabase).iterateListeners((listener) => listener.statusChanged?.({ connected } as SyncStatus));
 
   const startQueue = async (syncIntervalMs: number) => {
+    let firstUpdate: Promise<void> | undefined;
     const statusQueue = new AttachmentQueue({
       db,
-      watchAttachments,
+      // These tests do not watch a table, so no read is left running when the database closes.
+      watchAttachments: (onUpdate) => {
+        firstUpdate = onUpdate([]);
+      },
       remoteStorage: mockRemoteStorage,
       localStorage: mockLocalStorage,
       syncIntervalMs,
@@ -776,13 +780,14 @@ describe('attachment queue - connection status', () => {
     });
     onTestFinished(() => statusQueue.stopSync());
     await statusQueue.startSync();
+    await firstUpdate;
     return statusQueue;
   };
 
   it('starts one pass when the connection comes up, not one per status change while connected', async () => {
     // A long interval keeps the periodic timer out of this test.
     const statusQueue = await startQueue(60_000);
-    const syncStorage = vi.spyOn(statusQueue, 'syncStorage');
+    const syncStorage = vi.spyOn(statusQueue, 'syncStorage').mockResolvedValue();
 
     emitStatus(true);
     emitStatus(true);
@@ -793,7 +798,7 @@ describe('attachment queue - connection status', () => {
 
   it('starts another pass when the connection comes up again', async () => {
     const statusQueue = await startQueue(60_000);
-    const syncStorage = vi.spyOn(statusQueue, 'syncStorage');
+    const syncStorage = vi.spyOn(statusQueue, 'syncStorage').mockResolvedValue();
 
     emitStatus(true);
     emitStatus(true);
@@ -809,7 +814,7 @@ describe('attachment queue - connection status', () => {
   it('still starts passes from the periodic timer while connected', async () => {
     const statusQueue = await startQueue(100);
     emitStatus(true);
-    const syncStorage = vi.spyOn(statusQueue, 'syncStorage');
+    const syncStorage = vi.spyOn(statusQueue, 'syncStorage').mockResolvedValue();
 
     await vi.waitFor(() => expect(syncStorage.mock.calls.length).toBeGreaterThanOrEqual(2), { timeout: 2000 });
   });
