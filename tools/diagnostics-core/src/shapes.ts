@@ -78,6 +78,13 @@ export interface StreamState {
   lastSyncedAt: number | null;
 }
 
+/** A Sync Stream in the deployed Sync Config, as a host reports it. */
+export interface StreamDefinition {
+  name: string;
+  /** The subscription parameters the host found in the stream's queries, such as `['list_id']`. Can be incomplete. */
+  parameters: string[];
+}
+
 // --- buckets / upload queue / logs ---
 
 /** Per-bucket download stats, read from the core `ps_buckets` table. */
@@ -116,7 +123,7 @@ export interface LogRecord {
 export interface ProtocolInfo {
   /** The PowerSync service endpoint. */
   endpoint: string | null;
-  /** The raw JWT the connector last supplied, when the SDK exposes it. */
+  /** The raw JWT the authenticator or backend connector last supplied, when the SDK exposes it. */
   token: string | null;
   /** The PowerSync client id. */
   clientId: string | null;
@@ -131,6 +138,11 @@ export interface ProtocolInfo {
   sdk: string | null;
   /** Full path to the database on the device the app is running on. */
   databasePath: string | null;
+  /**
+   * Sync Streams to suggest in the Streams tab's subscribe form, from a host that has the deployed
+   * Sync Config. SDK agents leave it out.
+   */
+  streamDefinitions?: StreamDefinition[];
 }
 
 // --- schema ---
@@ -204,7 +216,7 @@ export type CoreDiagnosticsEvent =
  *
  * | Action              | Args                       | Effect                                                                 |
  * | ------------------- | -------------------------- | ---------------------------------------------------------------------- |
- * | `reconnect`         |                            | Disconnect, then connect again with the last connector.                |
+ * | `reconnect`         |                            | Disconnect, then connect again with the last connection's settings.    |
  * | `disconnect`        |                            | Disconnect the client.                                                 |
  * | `clearData`         |                            | Clear the local database, then connect again.                          |
  * | `requestCheckpoint` |                            | Confirm the client is caught up. Needs checkpoint requests enabled.    |

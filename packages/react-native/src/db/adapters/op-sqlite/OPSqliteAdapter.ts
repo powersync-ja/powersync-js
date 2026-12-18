@@ -3,8 +3,8 @@ import { getDylibPath, open, type DB } from '@op-engineering/op-sqlite';
 import { BatchedUpdateNotification, DBAdapter, DBLockOptions, QueryResult } from '@powersync/common';
 import { timeoutSignal, Semaphore } from '@powersync/shared-internals';
 import { Platform } from 'react-native';
-import { OPSQLiteConnection } from './OPSQLiteConnection';
-import { SqliteOptions } from './SqliteOptions';
+import { OPSQLiteConnection } from './OPSQLiteConnection.js';
+import { SqliteOptions } from './SqliteOptions.js';
 
 /**
  * Adapter for React Native Quick SQLite

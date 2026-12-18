@@ -1,5 +1,30 @@
 # @powersync/nuxt
 
+## 2.1.3
+
+### Patch Changes
+
+- Updated dependencies [ad83c64]
+- Updated dependencies [4872d07]
+- Updated dependencies [9e38386]
+- Updated dependencies [528118a]
+  - @powersync/web@2.7.1
+  - @powersync/shared-internals@1.6.1
+  - @powersync/diagnostics@0.1.2
+  - @powersync/kysely-driver@2.0.3
+  - @powersync/vue@0.7.0
+
+## 2.1.2
+
+### Patch Changes
+
+- Updated dependencies [b65cec1]
+- Updated dependencies [567c46d]
+- Updated dependencies [b65cec1]
+- Updated dependencies [70ee2eb]
+- Updated dependencies [567c46d]
+  - @powersync/diagnostics@0.1.1
+
 ## 2.1.1
 
 ### Patch Changes

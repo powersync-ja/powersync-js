@@ -1,8 +1,24 @@
 import { expect, describe } from 'vitest';
 import { column, Schema, Table } from '@powersync/common';
+import { targetCheckpointRequestId } from '@powersync/shared-internals';
 import { databaseTest } from './utils.js';
 import { PowerSyncDatabase } from '../lib/index.js';
 import type { RawTable } from '../../common/src/db/schema/RawTable.js';
+import { MAX_OP_ID } from '../../shared-internals/src/constants.js';
+
+databaseTest('getUploadQueueStats includes the size of pending changes', async ({ database }) => {
+  await database.init();
+  let stats = await database.getUploadQueueStats(true);
+  expect(stats.count).toBe(0);
+  expect(stats.size).toBe(0);
+
+  await database.execute('INSERT INTO lists (id, name) VALUES (uuid(), ?)', ['x'.repeat(1000)]);
+  await database.execute('DELETE FROM lists');
+
+  stats = await database.getUploadQueueStats(true);
+  expect(stats.count).toBe(2);
+  expect(stats.size).toBeGreaterThan(1000);
+});
 
 databaseTest('include metadata', async ({ database }) => {
   await database.init();
@@ -104,6 +120,31 @@ databaseTest('ignore empty update', async ({ database }) => {
 
   const batch = await database.getNextCrudTransaction();
   expect(batch).toBeNull();
+});
+
+describe('complete with write checkpoint', () => {
+  function targetCheckpoint(database: PowerSyncDatabase) {
+    return database.readTransaction((tx) => targetCheckpointRequestId(tx));
+  }
+
+  databaseTest('sets target once queue is empty', async ({ database }) => {
+    await database.execute('INSERT INTO lists (id, name) VALUES (uuid(), ?)', ['entry']);
+
+    const tx = (await database.getNextCrudTransaction())!;
+    await tx.complete('5');
+
+    expect(await targetCheckpoint(database)).toBe('5');
+  });
+
+  databaseTest('keeps pending target while queue has entries', async ({ database }) => {
+    await database.execute('INSERT INTO lists (id, name) VALUES (uuid(), ?)', ['first']);
+    await database.execute('INSERT INTO lists (id, name) VALUES (uuid(), ?)', ['second']);
+
+    const tx = (await database.getNextCrudTransaction())!;
+    await tx.complete('5');
+
+    expect(await targetCheckpoint(database)).toBe(MAX_OP_ID);
+  });
 });
 
 describe('raw table', () => {

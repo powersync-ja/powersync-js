@@ -218,7 +218,12 @@ export class MockIntegration implements SdkIntegration {
       connected: this.connected,
       sqliteCoreVersion: '0.4.2 (mock core)',
       sdk: '@powersync/web (mock)',
-      databasePath: '/foo/bar.db'
+      databasePath: '/foo/bar.db',
+      streamDefinitions: [
+        { name: 'user_tasks', parameters: [] },
+        { name: 'project_docs', parameters: ['project_id'] },
+        { name: 'list_todos', parameters: ['list_id'] }
+      ]
     };
   }
 
@@ -267,7 +272,8 @@ export class MockIntegration implements SdkIntegration {
             name,
             params: params ?? null,
             priority: priority ?? 3,
-            expiresAt: ttl ? Date.now() + ttl * 1000 : null
+            // Like the SDK, which reports a subscribed stream's expiry as now plus its TTL.
+            expiresAt: Date.now() + (ttl ?? 0) * 1000
           })
         );
         this.pushStatus();

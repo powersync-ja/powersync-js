@@ -113,9 +113,13 @@ export abstract class BasePowerSyncDatabase<Options extends BasePowerSyncDatabas
   }
 
   /**
-   * The connector used to connect to the PowerSync service.
+   * The internal callbacks the SDK uses for the current connection.
    *
-   * @returns The connector used to connect to the PowerSync service or null if `connect()` has not been called.
+   * This is not the backend connector, authenticator or uploader passed to `connect()`. The SDK wraps those in an
+   * internal object.
+   *
+   * @returns The internal callbacks for the current connection, or null if `connect()` has not been called or the
+   * database has disconnected.
    */
   get connector() {
     return this.connectionManager.connector;
@@ -518,7 +522,7 @@ export abstract class BasePowerSyncDatabase<Options extends BasePowerSyncDatabas
     return this.readTransaction(async (tx) => {
       if (includeSize) {
         const row = await tx.get<{ size: number; count: number }>(
-          `SELECT SUM(cast(data as blob) + 20) as size, count(*) as count FROM ${PSInternalTable.CRUD}`
+          `SELECT SUM(length(cast(data as blob)) + 20) as size, count(*) as count FROM ${PSInternalTable.CRUD}`
         );
 
         return new UploadQueueStats(row.count ?? 0, row.size ?? 0);
