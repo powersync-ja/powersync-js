@@ -59,6 +59,13 @@ export interface BaseAttachmentQueueOptions<TLocal extends LocalStorageAdapter =
    * Maximum archived attachments before cleanup. Default: 100
    */
   archivedCacheLimit?: number;
+  /**
+   * Maximum number of attachments to upload, download or delete at the same time. Default: 1
+   *
+   * With a value above 1, calls to the transport adapter's (or remote storage adapter's) upload,
+   * download and delete methods may overlap, so they must be safe to call concurrently.
+   */
+  syncConcurrency?: number;
 
   /** Handler for upload, download and delete errors */
   errorHandler?: AttachmentErrorHandler;
@@ -165,6 +172,9 @@ export class AttachmentQueue<TLocal extends LocalStorageAdapter = LocalStorageAd
   /** Maximum number of archived attachments to keep before cleanup. Default: 100 */
   readonly archivedCacheLimit: number;
 
+  /** Maximum number of attachments to upload, download or delete at the same time. Default: 1 */
+  readonly syncConcurrency: number;
+
   /** Service for managing attachment-related database operations */
   private readonly attachmentService: AttachmentService;
 
@@ -210,8 +220,13 @@ export class AttachmentQueue<TLocal extends LocalStorageAdapter = LocalStorageAd
     syncThrottleDuration,
     downloadAttachments = true,
     archivedCacheLimit = 100,
+    syncConcurrency = 1,
     errorHandler
   }: AttachmentQueueOptions<TLocal>) {
+    if (!Number.isInteger(syncConcurrency) || syncConcurrency < 1) {
+      throw new Error(`syncConcurrency must be a positive integer, got ${syncConcurrency}`);
+    }
+
     this.db = db;
     this.syncLoopMutex = db.createMutex();
     this.localStorage = localStorage;
@@ -221,6 +236,7 @@ export class AttachmentQueue<TLocal extends LocalStorageAdapter = LocalStorageAd
     this.syncThrottleDuration = syncThrottleDuration;
     this.archivedCacheLimit = archivedCacheLimit;
     this.downloadAttachments = downloadAttachments;
+    this.syncConcurrency = syncConcurrency;
     this.logger = logger ?? db.logger;
     this.attachmentService = new AttachmentService(db, this.logger, tableName, archivedCacheLimit);
 
@@ -231,7 +247,8 @@ export class AttachmentQueue<TLocal extends LocalStorageAdapter = LocalStorageAd
       localStorage,
       transport,
       this.logger,
-      errorHandler
+      errorHandler,
+      syncConcurrency
     );
   }
 
