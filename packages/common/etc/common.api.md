@@ -104,6 +104,7 @@ export class AttachmentQueue<TLocal extends LocalStorageAdapter = LocalStorageAd
     }): Promise<AttachmentRecord>;
     startSync(): Promise<void>;
     stopSync(): Promise<void>;
+    readonly syncConcurrency: number;
     readonly syncIntervalMs: number;
     syncStorage(): Promise<void>;
     readonly syncThrottleDuration?: number;
@@ -190,6 +191,7 @@ export interface BaseAttachmentQueueOptions<TLocal extends LocalStorageAdapter =
     errorHandler?: AttachmentErrorHandler;
     localStorage: TLocal;
     logger?: PowerSyncLogger;
+    syncConcurrency?: number;
     syncIntervalMs?: number;
     syncThrottleDuration?: number;
     tableName?: string;

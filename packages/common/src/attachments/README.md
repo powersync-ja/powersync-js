@@ -293,6 +293,7 @@ new AttachmentQueue(options: AttachmentQueueOptions)
 | `syncThrottleDuration` | `number` | No | `30` | Throttle duration (in milliseconds) for the reactive watch query on the attachments table. When attachment records change (e.g., a new file is queued), a watch query detects the change and triggers a sync. This throttle prevents the sync from firing too rapidly when many changes happen in quick succession (e.g., bulk inserts). This is distinct from `syncIntervalMs` — it controls how quickly the queue *reacts* to changes, while `syncIntervalMs` controls how often it *polls* for retries. |
 | `downloadAttachments` | `boolean` | No | `true` | Whether to automatically download remote attachments |
 | `archivedCacheLimit` | `number` | No | `100` | Maximum number of archived attachments before cleanup |
+| `syncConcurrency` | `number` | No | `1` | Maximum number of attachments to upload, download or delete at the same time. Above `1`, the remote storage or transport adapter's methods may be called concurrently |
 | `errorHandler` | `AttachmentErrorHandler` | No | `undefined` | Custom error handler for upload/download/delete operations |
 
 #### Methods
@@ -685,6 +686,19 @@ const queue = new AttachmentQueue({
 
 - **`syncIntervalMs`** controls the periodic polling timer — how often the queue retries failed operations.
 - **`syncThrottleDuration`** controls how quickly the queue reacts to attachment table changes. The default (30ms) is fast enough for most use cases. Increase it if you see performance issues during bulk attachment operations.
+
+### Concurrent Transfers
+
+By default the queue processes one attachment at a time, so a large backlog of small files is limited by the latency of each request. Set `syncConcurrency` to process several at once:
+
+```typescript
+const queue = new AttachmentQueue({
+  // ... other options
+  syncConcurrency: 6, // Up to 6 uploads, downloads or deletes at the same time (default: 1)
+});
+```
+
+With a value above 1, your `RemoteStorageAdapter` or `AttachmentTransportAdapter` methods may be called concurrently, so they must be safe to run in parallel. Each attachment's state is still saved as soon as it has been processed, and `stopSync()` stops new attachments from starting.
 
 ### Archive and Cache Management
 
