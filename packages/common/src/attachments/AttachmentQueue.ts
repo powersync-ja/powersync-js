@@ -312,8 +312,12 @@ export class AttachmentQueue<TLocal extends LocalStorageAdapter = LocalStorageAd
         const currentAttachments = await ctx.getAttachments();
         const attachmentUpdates: AttachmentRecord[] = [];
 
+        // Index both lists by id once, so matching stays linear for large queues.
+        const currentAttachmentsById = new Map(currentAttachments.map((a) => [a.id, a]));
+        const watchedIds = new Set(watchedAttachments.map((i) => i.id));
+
         for (const watchedAttachment of watchedAttachments) {
-          const existingQueueItem = currentAttachments.find((a) => a.id === watchedAttachment.id);
+          const existingQueueItem = currentAttachmentsById.get(watchedAttachment.id);
           if (!existingQueueItem) {
             // Item is watched but not in the queue yet. Need to add it.
             if (!this.downloadAttachments) {
@@ -359,7 +363,7 @@ export class AttachmentQueue<TLocal extends LocalStorageAdapter = LocalStorageAd
         }
 
         for (const attachment of currentAttachments) {
-          const notInWatchedItems = watchedAttachments.find((i) => i.id === attachment.id) == null;
+          const notInWatchedItems = !watchedIds.has(attachment.id);
           if (notInWatchedItems) {
             switch (attachment.state) {
               case AttachmentState.QUEUED_DELETE:
