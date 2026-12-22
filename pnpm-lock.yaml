@@ -901,9 +901,9 @@ importers:
       lib0:
         specifier: ^0.2.91
         version: 0.2.121
-      vite:
+      vitest:
         specifier: 'catalog:'
-        version: 7.3.7(@types/node@24.10.13)(jiti@2.7.0)(lightningcss@1.32.0)(terser@5.48.0)(tsx@4.21.0)(yaml@2.9.0)
+        version: 4.1.10(@types/node@24.10.13)(@vitest/browser-playwright@4.1.10)(@vitest/browser-preview@4.1.10)(jsdom@24.1.3(supports-color@10.2.2))(vite@7.3.7(@types/node@24.10.13)(jiti@2.7.0)(lightningcss@1.32.0)(terser@5.48.0)(tsx@4.21.0)(yaml@2.9.0))
       yjs:
         specifier: ^13.6.14
         version: 13.6.33

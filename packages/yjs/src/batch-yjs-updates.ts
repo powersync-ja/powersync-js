@@ -1,7 +1,7 @@
 import { CrudEntry, UpdateType } from '@powersync/web';
 import * as Y from 'yjs';
-import { YJS_OPERATIONS_TABLE_NAME } from './yjs-local-tables';
-import { b64ToUint8Array, Uint8ArrayTob64 } from './binary-utils';
+import { YJS_OPERATIONS_TABLE_NAME } from './yjs-local-tables.ts';
+import { b64ToUint8Array, Uint8ArrayTob64 } from './binary-utils.ts';
 
 /**
  * Default value of fragmentSize.

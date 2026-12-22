@@ -2,14 +2,14 @@ import * as Y from 'yjs';
 import { ObservableV2 } from 'lib0/observable';
 import { CommonPowerSyncDatabase, SyncStream } from '@powersync/web';
 
-import { Uint8ArrayTob64 } from './binary-utils';
+import { Uint8ArrayTob64 } from './binary-utils.ts';
 import {
   YJS_SNAPSHOTS_TABLE_NAME,
   YJS_OPERATIONS_TABLE_NAME,
   YjsSnapshotsTableRow,
   YjsOperationsTableRow
-} from './yjs-local-tables';
-import { DeFragmenter } from './defragmenter';
+} from './yjs-local-tables.ts';
+import { DeFragmenter } from './defragmenter.ts';
 
 export interface PowerSyncYjsEvents {
   /**

@@ -1,4 +1,4 @@
-import { b64ToUint8Array } from './binary-utils';
+import { b64ToUint8Array } from './binary-utils.ts';
 
 export class DeFragmenter {
   /**

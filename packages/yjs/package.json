@@ -14,7 +14,7 @@
   "author": "PowerSync",
   "license": "Apache-2.0",
   "files": [
-    "lib",
+    "dist",
     "src"
   ],
   "repository": "https://github.com/powersync-ja/powersync-js",
@@ -43,7 +43,7 @@
     "@journeyapps/wa-sqlite": "catalog:",
     "@powersync/web": "workspace:*",
     "@types/node": "catalog:",
-    "vite": "catalog:",
+    "vitest": "catalog:",
     "yjs": "^13.6.14",
     "lib0": "^0.2.91"
   }
