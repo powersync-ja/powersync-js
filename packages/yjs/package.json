@@ -1,0 +1,50 @@
+{
+  "name": "@powersync/yjs",
+  "version": "0.0.1",
+  "description": "YJS provider for PowerSync",
+  "type": "module",
+  "main": "lib/src/index.js",
+  "types": "lib/src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/src/index.d.ts",
+      "default": "./lib/src/index.js"
+    }
+  },
+  "author": "PowerSync",
+  "license": "Apache-2.0",
+  "files": [
+    "lib",
+    "src"
+  ],
+  "repository": "https://github.com/powersync-ja/powersync-js",
+  "bugs": {
+    "url": "https://github.com/powersync-ja/powersync-js/issues"
+  },
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public"
+  },
+  "homepage": "https://docs.powersync.com",
+  "scripts": {
+    "build": "tsc -b",
+    "build:prod": "tsc -b",
+    "clean": "rm -rf lib dist tsconfig.tsbuildinfo",
+    "watch": "tsc --build -w",
+    "test": "pnpm build && vitest",
+    "test:exports": "attw --pack . --ignore-rules cjs-resolves-to-esm"
+  },
+  "peerDependencies": {
+    "@powersync/common": "workspace:^2.5.1",
+    "yjs": "^13.6.0",
+    "lib0": "^0.2.80"
+  },
+  "devDependencies": {
+    "@journeyapps/wa-sqlite": "catalog:",
+    "@powersync/web": "workspace:*",
+    "@types/node": "catalog:",
+    "vite": "catalog:",
+    "yjs": "^13.6.14",
+    "lib0": "^0.2.91"
+  }
+}

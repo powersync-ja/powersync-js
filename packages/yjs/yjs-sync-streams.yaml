@@ -1,0 +1,13 @@
+streams:
+  yjs_operation_stream:
+    priority: 0
+    with:
+      document_ids: TODO # SELECT id FROM documents WHERE id = subscription.parameter('yjs_document_id')
+    queries:
+      - SELECT * FROM yjs_operations WHERE document_id IN document_ids
+  yjs_snapshot_stream:
+    priority: 0
+    with:
+      document_ids: TODO # SELECT id FROM documents WHERE id = subscription.parameter('yjs_document_id')
+    queries:
+      - SELECT * FROM yjs_snapshots WHERE document_id IN document_ids
