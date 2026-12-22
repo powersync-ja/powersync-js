@@ -3,12 +3,12 @@
   "version": "0.0.1",
   "description": "YJS provider for PowerSync",
   "type": "module",
-  "main": "lib/src/index.js",
-  "types": "lib/src/index.d.ts",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./lib/src/index.d.ts",
-      "default": "./lib/src/index.js"
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
     }
   },
   "author": "PowerSync",
@@ -29,7 +29,7 @@
   "scripts": {
     "build": "tsc -b",
     "build:prod": "tsc -b",
-    "clean": "rm -rf lib dist tsconfig.tsbuildinfo",
+    "clean": "rm -rf dist tsconfig.tsbuildinfo",
     "watch": "tsc --build -w",
     "test": "pnpm build && vitest",
     "test:exports": "attw --pack . --ignore-rules cjs-resolves-to-esm"

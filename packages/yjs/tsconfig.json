@@ -1,21 +1,16 @@
 {
   "extends": "../../tsconfig.base",
   "compilerOptions": {
-    "target": "esnext",
     "lib": ["dom", "dom.iterable", "esnext"],
     "rootDir": "./src",
     "outDir": "./dist",
     "moduleResolution": "nodenext",
     "module": "nodenext",
-    "declaration": true,
     "declarationMap": true,
     "strict": true,
-    "allowJs": true,
-    "esModuleInterop": true,
-    "incremental": true,
     "forceConsistentCasingInFileNames": true,
     "rewriteRelativeImportExtensions": true
   },
-  "include": ["./src/**/*"],
-  "exclude": ["node_modules", "dist"]
+  "references": [{ "path": "../common" }],
+  "include": ["./src/**/*"]
 }

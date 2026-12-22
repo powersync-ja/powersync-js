@@ -1,6 +1,6 @@
 import * as Y from 'yjs';
 import { ObservableV2 } from 'lib0/observable';
-import { CommonPowerSyncDatabase, SyncStream } from '@powersync/web';
+import { CommonPowerSyncDatabase, SyncStream } from '@powersync/common';
 
 import { Uint8ArrayTob64 } from './binary-utils.ts';
 import {

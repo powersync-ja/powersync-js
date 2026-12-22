@@ -1,4 +1,4 @@
-import { column, RowType, Table } from '@powersync/web';
+import { column, RowType, Table } from '@powersync/common';
 
 export const YJS_OPERATIONS_TABLE_NAME = 'yjs_operations';
 export const YJS_SNAPSHOTS_TABLE_NAME = 'yjs_snapshots';

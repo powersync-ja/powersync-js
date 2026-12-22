@@ -53,6 +53,9 @@
             "path": "./packages/web"
         },
         {
+            "path": "./packages/yjs"
+        },
+        {
             "path": "./tools/diagnostics-app"
         },
         {
