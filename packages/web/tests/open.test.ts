@@ -145,6 +145,56 @@ describe('Open Methods', { sequential: true }, () => {
     expect(dedicatedSpy).toBeCalledTimes(0);
   });
 
+  // OPFSCoopSyncVFS would wait for its own lock on the next attempt, OPFSWriteAheadVFS only reported the wrong error.
+  it.each([WASQLiteVFS.OPFSCoopSyncVFS, WASQLiteVFS.OPFSWriteAheadVFS])(
+    'Should report the original error and release locks if opening fails (%s)',
+    { timeout: 20_000 },
+    async (vfs) => {
+      const dbFilename = `failed-open-${vfs}.db`;
+      const open = () =>
+        new PowerSyncDatabase({
+          database: { dbFilename, vfs, enableMultiTabs: false },
+          schema: new Schema([]),
+          logger: defaultTestLogger
+        });
+
+      // Store a trigger that overflows the stack when SQLite next reads the schema. That leaves an unfinalized
+      // statement behind, so SQLite also refuses to close the connection.
+      const db = open();
+      await db.execute('CREATE TABLE notes (id TEXT, title TEXT)');
+      const deep = Array(20_000).fill('NEW.title').join('||');
+      await db.writeTransaction(async (tx) => {
+        await tx.execute('PRAGMA writable_schema = ON');
+        await tx.execute(
+          "INSERT INTO sqlite_schema (type, name, tbl_name, rootpage, sql) VALUES ('trigger', 'deep', 'notes', 0, ?)",
+          [`CREATE TRIGGER deep AFTER INSERT ON notes BEGIN SELECT ${deep}; END`]
+        );
+      });
+      await db.close();
+
+      const outcome = await Promise.race([
+        open()
+          .init()
+          .then(
+            () => 'opened',
+            (e) => String(e)
+          ),
+        new Promise<string>((resolve) => setTimeout(() => resolve('still pending'), 12_000))
+      ]);
+      expect(outcome).toContain('Maximum call stack size exceeded');
+
+      // Locks are released asynchronously, so they may still be listed right after init() fails.
+      await vi.waitFor(
+        async () => {
+          const { held, pending } = await navigator.locks.query();
+          const lockNames = [...held!, ...pending!].map((lock) => lock.name);
+          expect(lockNames.filter((name) => name!.includes(dbFilename))).toEqual([]);
+        },
+        { timeout: 5_000 }
+      );
+    }
+  );
+
   /**
    * TypeScript should prevent this kind of error. This scenario could happen
    * in pure JavaScript with no language server checking types.
