@@ -1,4 +1,5 @@
 import { DBAdapter, LogLevels, PowerSyncLogger, SQLOpenFactory } from '@powersync/common';
+import { restoreRelayedError } from '@powersync/shared-internals';
 import * as Comlink from 'comlink';
 import { ResolvedWebSQLOpenOptions, WebSQLOpenOptions } from '../options.js';
 import { SSRDBAdapter } from '../SSRDBAdapter.js';
@@ -211,11 +212,16 @@ export class WASQLiteOpenFactory implements SQLOpenFactory {
   async #connect(worker: OpenedWorker, options: ResolvedDatabaseOptions): Promise<DatabaseClient> {
     const { source, connection: workerConnection } = worker;
     const closeSignal = new AbortController();
-    const connection = await source.connect({
-      database: this.#resolveRawWaSqliteDatabaseOptions(options),
-      logLevel: this.options.databaseWorkerLogLevel,
-      lockName: await generateTabCloseSignal(closeSignal.signal)
-    });
+    const lockName = await generateTabCloseSignal(closeSignal.signal);
+    const connection = await source
+      .connect({
+        database: this.#resolveRawWaSqliteDatabaseOptions(options),
+        logLevel: this.options.databaseWorkerLogLevel,
+        lockName
+      })
+      .catch((e) => {
+        throw restoreRelayedError(e);
+      });
 
     return new DatabaseClient(
       {

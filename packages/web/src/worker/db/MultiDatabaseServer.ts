@@ -10,7 +10,7 @@ import {
   NavigatorMutex
 } from '../../db/adapters/wa-sqlite/ConcurrentConnection.js';
 import { loadModuleAndVfs, WASQLiteVFS } from '../../db/adapters/wa-sqlite/vfs.js';
-import { Mutex } from '@powersync/shared-internals';
+import { Mutex, serializeErrorForRelay } from '@powersync/shared-internals';
 import type { SimpleOpfsFileSystem } from '../../db/adapters/wa-sqlite/SimpleOpfsFileSystem.js';
 
 const OPEN_DB_LOCK = 'open-wasqlite-db';
@@ -19,6 +19,27 @@ export interface ConnectToMultiDatabaseServerOptions {
   logLevel: number;
   database: RawWaSqliteDatabaseOptions;
   lockName: string;
+}
+
+/** Comlink only copies `name`, `message` and `stack` of errors, so serialize them before they reach it. */
+async function relayErrors<T>(action: () => Promise<T>): Promise<T> {
+  try {
+    return await action();
+  } catch (e) {
+    throw serializeErrorForRelay(e);
+  }
+}
+
+function relayConnectionErrors(connection: ClientConnectionView): ClientConnectionView {
+  return {
+    close: () => relayErrors(() => connection.close()),
+    debugIsAutoCommit: () => relayErrors(() => connection.debugIsAutoCommit()),
+    requestAccess: (write, timeoutMs) => relayErrors(() => connection.requestAccess(write, timeoutMs)),
+    execute: (token, sql, params) => relayErrors(() => connection.execute(token, sql, params)),
+    executeBatch: (token, sql, params) => relayErrors(() => connection.executeBatch(token, sql, params)),
+    completeAccess: (token) => relayErrors(() => connection.completeAccess(token)),
+    setUpdateListener: (listener) => relayErrors(() => connection.setUpdateListener(listener))
+  };
 }
 
 /**
@@ -41,7 +62,10 @@ export class MultiDatabaseServer {
       }
     };
 
-    return Comlink.proxy(await this.openConnectionLocally(logger, database, lockName));
+    return relayErrors(async () => {
+      const connection = await this.openConnectionLocally(logger, database, lockName);
+      return Comlink.proxy(relayConnectionErrors(connection));
+    });
   }
 
   async connectToExisting(name: string, lockName: string): Promise<ClientConnectionView> {
@@ -51,7 +75,7 @@ export class MultiDatabaseServer {
         throw new Error(`connectToExisting(${name}) failed because the worker doesn't own a database with that name.`);
       }
 
-      return Comlink.proxy(await server.connect(lockName));
+      return Comlink.proxy(relayConnectionErrors(await server.connect(lockName)));
     });
   }
 

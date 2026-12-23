@@ -14,7 +14,7 @@ import { SharedConnectionWorker, WebDBAdapterConfiguration } from '../WebDBAdapt
 import { ClientConnectionView } from './DatabaseServer.js';
 import * as Comlink from 'comlink';
 import type { ConnectToMultiDatabaseServerOptions } from '../../../worker/db/MultiDatabaseServer.js';
-import { ConnectionClosedError } from '@powersync/shared-internals';
+import { ConnectionClosedError, restoreRelayedError } from '@powersync/shared-internals';
 
 export interface OpenWorkerConnection {
   connect(config: ConnectToMultiDatabaseServerOptions): Promise<ClientConnectionView>;
@@ -296,10 +296,12 @@ async function useConnectionState<T>(
 
       workerPromise(state.connection)
         .then((data) => completePromise(() => resolve(data)))
-        .catch((e) => completePromise(() => reject(e)));
+        .catch((e) => completePromise(() => reject(restoreRelayedError(e))));
     });
   } else {
     // Can't close, so just return the inner worker promise unguarded.
-    return workerPromise(state.connection);
+    return workerPromise(state.connection).catch((e) => {
+      throw restoreRelayedError(e);
+    });
   }
 }
