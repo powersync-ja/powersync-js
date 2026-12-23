@@ -1,5 +1,17 @@
 # diagnostics-app
 
+## 0.13.30
+
+### Patch Changes
+
+- Updated dependencies [416fdc8]
+- Updated dependencies [880dae2]
+- Updated dependencies [53682d7]
+- Updated dependencies [a864a6b]
+  - @powersync/shared-internals@1.6.2
+  - @powersync/web@2.7.3
+  - @powersync/react@2.3.1
+
 ## 0.13.29
 
 ### Patch Changes

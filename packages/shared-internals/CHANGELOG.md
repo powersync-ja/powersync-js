@@ -1,5 +1,14 @@
 # @powersync/shared-internals
 
+## 1.6.2
+
+### Patch Changes
+
+- 416fdc8: Fix custom write checkpoints passed to `complete()` being ignored when the upload queue is empty, which kept downloaded data from being applied after local writes.
+- 880dae2: Reconnect when an HTTP sync stream receives nothing for 30 seconds. The service sends a keepalive line every 20 seconds, so a stream that died without closing (e.g. after a network change) was reported as `connected` indefinitely. WebSocket connections already used the same timeout.
+- 53682d7: Fix checkpoint requests failing with "Closing sync stream network requests before retry." when a stream subscription restarts the download iteration. They now wait for the next iteration. Closes https://github.com/powersync-ja/powersync-js/issues/1225.
+- a864a6b: Fix `getUploadQueueStats(true)` reporting 20 bytes per entry instead of the size of the queued data.
+
 ## 1.6.1
 
 ### Patch Changes
