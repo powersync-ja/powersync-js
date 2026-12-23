@@ -1,0 +1,22 @@
+name: powersync-nextjs-ssr
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: demo
+    command: ["postgres","-c","wal_level=logical"]
+    ports: ["127.0.0.1:55442:5432"]
+    volumes: ["./seed.sql:/docker-entrypoint-initdb.d/seed.sql:ro"]
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -h localhost -U postgres"]
+      interval: 2s
+      retries: 20
+  powersync:
+    image: journeyapps/powersync-service:latest
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./local.yaml:/app/powersync.yaml:ro
+      - ./streams.yaml:/app/streams.yaml:ro
+    ports: ["127.0.0.1:58184:8080"]
