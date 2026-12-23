@@ -34,7 +34,7 @@
   "peerDependencies": {
     "vue": "*",
     "@powersync/common": "workspace:^2.5.1",
-    "@powersync/shared-internals": "workspace:^1.6.1"
+    "@powersync/shared-internals": "workspace:^1.6.2"
   },
   "devDependencies": {
     "@powersync/common": "workspace:*",
