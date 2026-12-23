@@ -173,51 +173,67 @@ export class TriggerManagerImpl implements TriggerManager {
   }
 
   /**
+   * Finds the persisted triggers which match our naming pattern, grouped by trigger id.
+   * Persisted triggers are tracked in the sqlite_master table, so temporary triggers are not included.
+   */
+  protected async findPersistedTriggers(ctx: Pick<LockContext, 'getAll'>): Promise<Map<string, TrackedTableRecord>> {
+    const triggers = await ctx.getAll<{ name: string }>(/* sql */ `
+      SELECT
+        name
+      FROM
+        sqlite_master
+      WHERE
+        type = 'trigger'
+        AND name LIKE '__ps_temp_trigger_%'
+    `);
+
+    /** Use regex to extract table names and IDs from trigger names
+     * Trigger naming convention: __ps_temp_trigger_<operation>__<destination_table>__<id>
+     */
+    const triggerPattern = /^__ps_temp_trigger_(?:insert|update|delete)__(.+)__([a-f0-9_]{36})$/i;
+    const trackedItems = new Map<string, TrackedTableRecord>();
+
+    for (const trigger of triggers) {
+      const match = trigger.name.match(triggerPattern);
+      if (match) {
+        const [, table, id] = match;
+        // Collect all trigger names for each id combo
+        const existing = trackedItems.get(id);
+        if (existing) {
+          existing.triggerNames.push(trigger.name);
+        } else {
+          trackedItems.set(id, { table, id, triggerNames: [trigger.name] });
+        }
+      }
+    }
+    return trackedItems;
+  }
+
+  /**
    * Cleanup any SQLite triggers or tables that are no longer in use.
    */
   async cleanupResources() {
     // we use the database here since cleanupResources is called during the PowerSyncDatabase initialization
-    await this.db.database.writeLock(async (ctx) => {
-      /**
-       * Note: We only cleanup persisted triggers. These are tracked in the sqlite_master table.
-       * temporary triggers will not be affected by this.
-       * Query all triggers that match our naming pattern
-       */
-      const triggers = await ctx.getAll<{ name: string }>(/* sql */ `
-        SELECT
-          name
-        FROM
-          sqlite_master
-        WHERE
-          type = 'trigger'
-          AND name LIKE '__ps_temp_trigger_%'
-      `);
+    const { database } = this.db;
 
-      /** Use regex to extract table names and IDs from trigger names
-       * Trigger naming convention: __ps_temp_trigger_<operation>__<destination_table>__<id>
-       */
-      const triggerPattern = /^__ps_temp_trigger_(?:insert|update|delete)__(.+)__([a-f0-9_]{36})$/i;
-      const trackedItems = new Map<string, TrackedTableRecord>();
-
-      for (const trigger of triggers) {
-        const match = trigger.name.match(triggerPattern);
-        if (match) {
-          const [, table, id] = match;
-          // Collect all trigger names for each id combo
-          const existing = trackedItems.get(id);
-          if (existing) {
-            existing.triggerNames.push(trigger.name);
-          } else {
-            trackedItems.set(id, { table, id, triggerNames: [trigger.name] });
-          }
+    // Check the claims without holding a lock, most of the time there is nothing to clean up.
+    // A claim is obtained before its trigger is created, so a trigger without a claim is always stale.
+    const staleIds = new Set<string>();
+    await Promise.all(
+      [...(await this.findPersistedTriggers(database)).keys()].map(async (id) => {
+        if (!(await this.options.claimManager.checkClaim(id))) {
+          staleIds.add(id);
         }
-      }
+      })
+    );
+    if (staleIds.size == 0) {
+      return;
+    }
 
-      for (const trackedItem of trackedItems.values()) {
-        // check if there is anything holding on to this item
-        const hasClaim = await this.options.claimManager.checkClaim(trackedItem.id);
-        if (hasClaim) {
-          // This does not require cleanup
+    await database.writeLock(async (ctx) => {
+      // Query again: another client may have cleaned up a stale trigger and reused its destination table since.
+      for (const trackedItem of (await this.findPersistedTriggers(ctx)).values()) {
+        if (!staleIds.has(trackedItem.id)) {
           continue;
         }
 

@@ -8,7 +8,9 @@ import {
   Table,
   TriggerDiffRecord
 } from '@powersync/common';
-import { describe, expect, vi } from 'vitest';
+import type { TriggerManagerImpl } from '@powersync/shared-internals';
+import { describe, expect, onTestFinished, vi } from 'vitest';
+import { PowerSyncDatabase } from '../lib/index.js';
 import { Database, databaseTest } from './utils.js';
 
 describe('Triggers', () => {
@@ -809,5 +811,76 @@ describe('Triggers', () => {
       [table]
     );
     expect(tableRows.length).toEqual(0);
+  });
+
+  describe('cleanupResources', () => {
+    const createTrigger = (database: PowerSyncDatabase, destination: string, useStorage: boolean) =>
+      database.triggers.createDiffTrigger({
+        source: 'todos',
+        destination,
+        when: { [DiffTriggerOperation.INSERT]: 'TRUE', [DiffTriggerOperation.DELETE]: 'TRUE' },
+        useStorage
+      });
+
+    // The names of the persisted diff triggers and of their destination tables
+    const persistedResources = async (database: PowerSyncDatabase) => {
+      const rows = await database.getAll<{ name: string }>(
+        `SELECT name FROM sqlite_master WHERE name LIKE '__ps_temp_trigger_%' OR name LIKE 'diff_%' ORDER BY name`
+      );
+      return rows.map((row) => row.name);
+    };
+
+    const getTriggerManager = (database: PowerSyncDatabase) => (database as any).triggersImpl as TriggerManagerImpl;
+
+    databaseTest('Should not take a write lock when no trigger is stale', async ({ database }) => {
+      await createTrigger(database, 'temp_diff', false);
+      await createTrigger(database, 'diff_a', true);
+      await createTrigger(database, 'diff_b', true);
+      const resources = await persistedResources(database);
+      expect(resources.length).toBe(6);
+
+      const writeLock = vi.spyOn(database.database, 'writeLock');
+      await getTriggerManager(database).cleanupResources();
+      expect(writeLock).not.toHaveBeenCalled();
+      expect(await persistedResources(database)).toEqual(resources);
+    });
+
+    databaseTest('Should only remove stale triggers and check claims outside the write lock', async ({ database }) => {
+      await createTrigger(database, 'diff_a', true);
+      const active = await persistedResources(database);
+      await createTrigger(database, 'diff_b', true);
+      const activeId = active.find((name) => name.startsWith('__ps'))!.slice(-36);
+
+      const writeLock = vi.spyOn(database.database, 'writeLock');
+      const manager = getTriggerManager(database);
+      const checkClaim = vi.spyOn((manager as any).options.claimManager, 'checkClaim');
+      checkClaim.mockImplementation(async (id) => {
+        expect(writeLock).not.toHaveBeenCalled();
+        return id == activeId;
+      });
+      onTestFinished(() => checkClaim.mockRestore());
+
+      await manager.cleanupResources();
+      expect(checkClaim).toHaveBeenCalledTimes(2);
+      expect(writeLock).toHaveBeenCalledOnce();
+      expect(await persistedResources(database)).toEqual(active);
+    });
+
+    databaseTest('Should keep a destination table that was recreated after the claim check', async ({ database }) => {
+      const removeStale = await createTrigger(database, 'diff_a', true);
+
+      const manager = getTriggerManager(database);
+      const checkClaim = vi.spyOn((manager as any).options.claimManager, 'checkClaim');
+      checkClaim.mockImplementationOnce(async () => {
+        // Another client removes the stale trigger and uses the same table name for a new one
+        await removeStale();
+        await createTrigger(database, 'diff_a', true);
+        return false;
+      });
+      onTestFinished(() => checkClaim.mockRestore());
+
+      await manager.cleanupResources();
+      expect((await persistedResources(database)).length).toBe(3);
+    });
   });
 });
