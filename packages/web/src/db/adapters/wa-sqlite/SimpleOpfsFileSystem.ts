@@ -73,9 +73,21 @@ export class SimpleOpfsFileSystem extends FacadeVFS {
   jDelete(name: string, syncDir: number): number {
     switch (name) {
       case '/database':
-      case '/database-journal':
-        // We don't support deleting files in this VFS, and use a journal mode where that is not necessary.
+        // We don't support deleting files in this VFS.
         return VFS.SQLITE_IOERR_DELETE;
+      case '/database-journal':
+        // We use a journal mode that doesn't delete the journal, but that mode is not active yet when SQLite rolls back
+        // the journal of an interrupted transaction while opening the database. SQLite ignores empty journals, so
+        // truncating the file has the same effect as deleting it.
+        try {
+          const journal = this.#requireFile(databaseJournal);
+          journal.truncate(0);
+          journal.flush();
+          return VFS.SQLITE_OK;
+        } catch (e) {
+          console.error('OPFS VFS error', e);
+          return VFS.SQLITE_IOERR_DELETE;
+        }
       default:
         return this.#memory.jDelete(name, syncDir);
     }
