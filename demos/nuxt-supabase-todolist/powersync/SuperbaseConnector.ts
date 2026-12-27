@@ -99,6 +99,15 @@ export class SupabaseConnector extends BaseObserver<SupabaseConnectorListener> i
       // or edge functions to process the entire transaction in a single call.
       for (const op of transaction.crud) {
         lastOp = op
+
+        // Without a session, the Supabase client sends the anon key instead. Row-level security then skips updates and
+        // deletes without an error and rejects inserts, so either way these changes would be lost. Throwing keeps them
+        // in the upload queue until there is a session again.
+        const { data, error } = await this.client.auth.getSession()
+        if (!data.session) {
+          throw new Error(`Could not upload without a Supabase session: ${error}`)
+        }
+
         const table = this.client.from(op.table)
         let result: any
         switch (op.op) {
