@@ -69,11 +69,6 @@ import { InternalConnector, normalizeConnectCall } from './InternalConnector.js'
 
 const POWERSYNC_TABLE_MATCH = /(^ps_data__|^ps_data_local__)/;
 
-const DEFAULT_DISCONNECT_CLEAR_OPTIONS: DisconnectAndClearOptions = {
-  clearLocal: true,
-  soft: false
-};
-
 /**
  * @internal
  */
@@ -460,13 +455,13 @@ export abstract class BasePowerSyncDatabase<Options extends BasePowerSyncDatabas
     return this.connectionManager.disconnect();
   }
 
-  async disconnectAndClear(options = DEFAULT_DISCONNECT_CLEAR_OPTIONS) {
+  async disconnectAndClear({ clearLocal = true, soft = false }: DisconnectAndClearOptions = {}) {
     await this.disconnect();
     await this.waitForReady();
 
     let flags = 0;
-    if (options.clearLocal) flags |= 1;
-    if (options.soft) flags |= 2;
+    if (clearLocal) flags |= 1;
+    if (soft) flags |= 2;
 
     await this.database.writeTransaction(async (tx) => {
       await tx.execute('SELECT powersync_clear(?)', [flags]);
