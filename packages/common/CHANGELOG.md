@@ -1,5 +1,12 @@
 # @powersync/common
 
+## 2.5.1
+
+### Patch Changes
+
+- 4872d07: Managed tables (the `direct` table option) are now in [beta](https://docs.powersync.com/resources/feature-status).
+- 9e38386: Doc comments, log messages, error messages and README examples now describe authenticators and mutation uploaders alongside backend connectors. Also fixes Tauri README example: now connects with an authenticator and an uploader, since the backend connector is no longer supported.
+
 ## 2.5.0
 
 ### Minor Changes

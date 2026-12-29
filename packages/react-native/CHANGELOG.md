@@ -1,5 +1,32 @@
 # @powersync/react-native
 
+## 2.4.4
+
+### Patch Changes
+
+- d69da97: Update PowerSync SQLite core extension version to 0.5.5 ([release notes](https://github.com/powersync-ja/powersync-sqlite-core/releases/tag/v0.5.5)).
+- 3a24022: Fix type declarations under `"moduleResolution": "node16"` / `"nodenext"`: relative imports now include `.js` extensions, so exports like `PowerSyncDatabase` resolve.
+  - @powersync/react@2.3.1
+
+## 2.4.3
+
+### Patch Changes
+
+- Updated dependencies [2f9b426]
+  - @powersync/react@2.3.1
+
+## 2.4.2
+
+### Patch Changes
+
+- 4872d07: Managed tables (the `direct` table option) are now in [beta](https://docs.powersync.com/resources/feature-status).
+- Updated dependencies [0c8dd09]
+- Updated dependencies [4872d07]
+- Updated dependencies [9e38386]
+  - @powersync/react@2.3.0
+  - @powersync/common@2.5.1
+  - @powersync/shared-internals@1.6.1
+
 ## 2.4.1
 
 ### Patch Changes

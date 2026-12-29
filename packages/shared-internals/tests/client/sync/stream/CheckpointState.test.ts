@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import {
   CheckpointStateSignals,
-  cannotRequestDueToDisconnectedError
+  cannotRequestDueToDisconnectedError,
+  SyncStreamsChangedError
 } from '../../../../src/client/sync/stream/CheckpointState.js';
 
 const neverAbort = new AbortController().signal;
@@ -91,5 +92,42 @@ describe('CheckpointStateSignals', () => {
     abort.abort();
     await waiterNotified;
     expect(resolved).toBe(true);
+  });
+
+  test('keeps waiting when the seed is aborted because the sync streams changed', async () => {
+    const signals = new CheckpointStateSignals();
+    let failOldSeed!: (error: Error) => void;
+    signals
+      .markCheckpointsReady(
+        new Promise((_, reject) => {
+          failOldSeed = reject;
+        })
+      )
+      .catch(() => {});
+    signals.downloadIterationEnded();
+
+    // The old iteration's requests are aborted after it ended.
+    failOldSeed(new SyncStreamsChangedError());
+    await new Promise((resolve) => setTimeout(resolve));
+
+    let request: boolean | Error | undefined;
+    signals.waitForCheckpointRequestsReady(neverAbort).then(
+      (ready) => (request = ready),
+      (error) => (request = error)
+    );
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(request).toBeUndefined();
+
+    await signals.markCheckpointsReady(Promise.resolve());
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(request).toBe(true);
+  });
+
+  test('fails checkpoint requests when the seed fails for another reason', async () => {
+    const signals = new CheckpointStateSignals();
+    const error = new Error('Checkpoint request failed');
+    await signals.markCheckpointsReady(Promise.reject(error)).catch(() => {});
+
+    await expect(signals.waitForCheckpointRequestsReady(neverAbort)).rejects.toBe(error);
   });
 });

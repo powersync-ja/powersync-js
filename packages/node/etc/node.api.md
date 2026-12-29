@@ -104,9 +104,11 @@ export interface NodeSqliteOptions {
 
 // @public
 export interface NodeSQLOpenOptions extends SQLOpenOptions {
+    cacheSizeKb?: number;
     // (undocumented)
     implementation?: NodeDatabaseImplementation;
     initializeConnection?: (db: LockContext, isWriter: boolean) => Promise<void>;
+    journalSizeLimit?: number;
     openWorker?: WorkerOpener;
     readWorkerCount?: number;
 }

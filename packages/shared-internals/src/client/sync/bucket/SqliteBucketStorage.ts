@@ -163,7 +163,7 @@ export class SqliteBucketStorage extends BaseObserver<BucketStorageListener> imp
       await tx.execute('DELETE FROM ps_crud WHERE id <= ?', [lastClientId]);
       if (writeCheckpoint) {
         const crudResult = await tx.execute('SELECT 1 FROM ps_crud LIMIT 1');
-        if (crudResult.rows?.length) {
+        if (!crudResult.rows?.length) {
           await targetCheckpointRequestId(tx, writeCheckpoint);
         }
       } else {

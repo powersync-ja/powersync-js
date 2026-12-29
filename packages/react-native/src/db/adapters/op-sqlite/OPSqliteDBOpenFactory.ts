@@ -1,6 +1,6 @@
 import { DBAdapter, SQLOpenFactory, SQLOpenOptions } from '@powersync/common';
-import { OPSQLiteDBAdapter } from './OPSqliteAdapter';
-import { DEFAULT_SQLITE_OPTIONS, SqliteOptions } from './SqliteOptions';
+import { OPSQLiteDBAdapter } from './OPSqliteAdapter.js';
+import { DEFAULT_SQLITE_OPTIONS, SqliteOptions } from './SqliteOptions.js';
 
 export interface OPSQLiteOpenFactoryOptions extends SQLOpenOptions {
   sqliteOptions?: SqliteOptions;

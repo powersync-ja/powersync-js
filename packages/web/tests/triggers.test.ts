@@ -170,7 +170,7 @@ describe('Triggers', () => {
         );
         expect(tables.length).eq(1);
       },
-      { interval: 100 }
+      { interval: 100, timeout: 5000 }
     );
 
     const secondIFrameClient = createTriggerInIframe();

@@ -121,7 +121,7 @@ export const TodoListsDisplayDemo = () => {
 
 ```
 
-When the SQL or parameters passed to `useQuery` change, the hook keeps returning the previous query's rows, with `isFetching` set to `true`, until the updated query has produced its first result. A refetch caused by a change to one of the queried tables reports `isFetching` in the same way. While `isFetching` is `true`, `fetchReason` says why: `'initial'` for the first load, `'tables-changed'` for a refetch of the same query, and `'settings-changed'` while the rows still belong to the previous query. It is `undefined` when nothing is being fetched.
+When the SQL or parameters passed to `useQuery` change, the hook keeps returning the previous query's rows, with `isFetching` set to `true`, until the updated query has produced its first result. A refetch caused by a change to one of the queried tables reports `isFetching` in the same way. While `isFetching` is `true`, `fetchReason` says why: `'initial'` for the first load, `'tables-changed'` for a refetch of the same query, `'settings-changed'` while the rows still belong to the previous query, and `'reactivated'` while a query set back to `active` reloads (the rows are the ones kept from before it was deactivated). It is `undefined` when nothing is being fetched.
 
 ```JSX
 const { data: todos, fetchReason } = useQuery('SELECT * FROM todos WHERE list_id = ?', [listId]);

@@ -1,5 +1,21 @@
 # @powersync/adapter-sql-js
 
+## 0.0.30
+
+### Patch Changes
+
+- d69da97: Update PowerSync SQLite core extension version to 0.5.5 ([release notes](https://github.com/powersync-ja/powersync-sqlite-core/releases/tag/v0.5.5)).
+
+## 0.0.29
+
+### Patch Changes
+
+- 528118a: Fix the README examples to pass `SQLJSOpenFactory` as `factory` instead of `database`, and import it from `@powersync/adapter-sql-js` in the Expo example.
+- Updated dependencies [4872d07]
+- Updated dependencies [9e38386]
+  - @powersync/common@2.5.1
+  - @powersync/shared-internals@1.6.1
+
 ## 0.0.28
 
 ### Patch Changes

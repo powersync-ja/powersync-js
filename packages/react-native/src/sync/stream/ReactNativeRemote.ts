@@ -2,7 +2,7 @@ import { LogLevels, PowerSyncLogger } from '@powersync/common';
 import { AbstractRemote, FetchOptions, InternalConnector } from '@powersync/shared-internals';
 import { Platform } from 'react-native';
 import { WebSocketSupport, WebSocketSyncStreamPlatform } from '@powersync/shared-internals/websockets';
-import { defaultFetchImplementation, PowerSyncFetchImplementation } from './fetch';
+import { defaultFetchImplementation, PowerSyncFetchImplementation } from './fetch.js';
 
 export const STREAMING_POST_TIMEOUT_MS = 30_000;
 

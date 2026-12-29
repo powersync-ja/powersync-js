@@ -1,5 +1,17 @@
 # @powersync/diagnostics
 
+## 0.1.2
+
+### Patch Changes
+
+- 9e38386: Doc comments, log messages, error messages and README examples now describe authenticators and mutation uploaders alongside backend connectors. Also fixes Tauri README example: now connects with an authenticator and an uploader, since the backend connector is no longer supported.
+- Updated dependencies [ad83c64]
+- Updated dependencies [4872d07]
+- Updated dependencies [9e38386]
+- Updated dependencies [528118a]
+  - @powersync/web@2.7.1
+  - @powersync/common@2.5.1
+
 ## 0.1.1
 
 ### Patch Changes
