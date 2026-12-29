@@ -21,19 +21,22 @@ export class SyncingService {
   private transport: AttachmentTransportAdapter;
   private logger: PowerSyncLogger;
   private errorHandler?: AttachmentErrorHandler;
+  private syncConcurrency: number;
 
   constructor(
     attachmentService: AttachmentService,
     localStorage: LocalStorageAdapter,
     transport: AttachmentTransportAdapter,
     logger: PowerSyncLogger,
-    errorHandler?: AttachmentErrorHandler
+    errorHandler?: AttachmentErrorHandler,
+    syncConcurrency: number = 1
   ) {
     this.attachmentService = attachmentService;
     this.localStorage = localStorage;
     this.transport = transport;
     this.logger = logger;
     this.errorHandler = errorHandler;
+    this.syncConcurrency = syncConcurrency;
   }
 
   /**
@@ -45,6 +48,9 @@ export class SyncingService {
    * processing while a batch is in flight, and means consumer queries against the
    * attachments queue see incremental progress instead of one atomic commit at the
    * end of the batch.
+   *
+   * Up to `syncConcurrency` attachments are processed at a time. The workers take attachments
+   * from one shared list, so each attachment is processed once.
    *
    * @param attachments - Array of attachment records to process
    * @param options - Optional controls. Pass `signal` (an `AbortSignal`) to interrupt
@@ -64,7 +70,16 @@ export class SyncingService {
       message: `Starting processAttachments with ${attachments.length} attachments`
     });
 
-    for (const attachment of attachments) {
+    const queue = attachments.values();
+    const workerCount = Math.min(this.syncConcurrency, attachments.length);
+    await Promise.all(Array.from({ length: workerCount }, () => this.processQueue(queue, signal)));
+  }
+
+  /**
+   * Processes attachments from `queue` one after another until it is empty or `signal` is aborted.
+   */
+  private async processQueue(queue: IterableIterator<AttachmentRecord>, signal?: AbortSignal): Promise<void> {
+    for (const attachment of queue) {
       if (signal?.aborted) {
         this.logger.log({
           level: LogLevels.info,
