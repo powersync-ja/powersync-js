@@ -1,7 +1,7 @@
 import * as path from 'node:path';
 import { Worker } from 'node:worker_threads';
 
-import { LockContext, QueryResult, Schema, WatchOnChangeEvent } from '@powersync/common';
+import { column, LockContext, QueryResult, Schema, Table, WatchOnChangeEvent } from '@powersync/common';
 import { randomUUID } from 'node:crypto';
 import { describe, expect, test, vi } from 'vitest';
 import { CrudEntry, CrudTransaction, PowerSyncDatabase } from '../lib/index.js';
@@ -336,6 +336,21 @@ databaseTest('soft clear', async ({ database }) => {
   // Doing a default clear also deletes buckets.
   await database.disconnectAndClear();
   expect(await database.getAll('SELECT name FROM ps_buckets')).toStrictEqual([]);
+});
+
+databaseTest('clears local-only tables unless clearLocal is false', async ({ database }) => {
+  await database.updateSchema(new Schema({ drafts: new Table({ name: column.text }, { localOnly: true }) }));
+  const addDraft = () => database.execute('INSERT INTO drafts (id, name) VALUES (uuid(), ?)', ['draft']);
+
+  for (const options of [undefined, {}, { soft: true }, { soft: false }]) {
+    await addDraft();
+    await database.disconnectAndClear(options);
+    expect(await database.getAll('SELECT * FROM drafts'), JSON.stringify(options)).toHaveLength(0);
+  }
+
+  await addDraft();
+  await database.disconnectAndClear({ clearLocal: false, soft: true });
+  expect(await database.getAll('SELECT * FROM drafts')).toHaveLength(1);
 });
 
 databaseTest('rolls back failing transactions', async ({ database }) => {
