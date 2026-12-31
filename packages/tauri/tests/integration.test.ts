@@ -1,6 +1,7 @@
 import { vi, test as baseTest, expect, onTestFinished } from 'vitest';
 import { column, Schema, Table } from '@powersync/common';
 import { PowerSyncTauriDatabase, TauriPowerSyncOpenOptions } from '../guest-js/database';
+import { registerSyncProvider } from '../guest-js/sync/provider';
 
 async function installTauriInTestFrameHack() {
   // Tauri injects these getters on the top-level window so that it can communicate with Rust.
@@ -142,4 +143,272 @@ test('can bind booleans', async () => {
     false
   ]);
   expect(row).toStrictEqual({ a: 'integer', b: 1, c: 0 });
+});
+
+async function insertUser(db: PowerSyncTauriDatabase, name = 'user') {
+  await db.execute('INSERT INTO users (id, name) VALUES (uuid(), ?)', [name]);
+}
+
+async function pendingCrudEntries(db: PowerSyncTauriDatabase) {
+  return (await db.getAll('SELECT * FROM ps_crud')).length;
+}
+
+function connectorCount(db: PowerSyncTauriDatabase): number {
+  return (db as any).syncThread.connectors.size;
+}
+
+/**
+ * Removes the instance from the Rust thread table without closing it, which is what happens when the webview it
+ * lives in is reloaded or closed.
+ */
+async function simulateWindowGoingAway(db: PowerSyncTauriDatabase) {
+  await (db as any).syncThread.close(false);
+}
+
+function delay(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Waits a bit and asserts that the function hasn't been called again, i.e. that the database is no longer syncing.
+ */
+async function expectNoFurtherCalls(fn: ReturnType<typeof vi.fn>) {
+  const calls = fn.mock.calls.length;
+  await delay(300);
+  expect(fn).toHaveBeenCalledTimes(calls);
+}
+
+test('connect with upload function from provider', async () => {
+  const uploaded: string[] = [];
+  registerSyncProvider({
+    uploadOnly: () => ({
+      async upload({ database }) {
+        const tx = await database.getNextCrudTransaction();
+        if (tx) {
+          uploaded.push(...tx.crud.map((e) => e.opData!['name']));
+          await tx.complete();
+        }
+      }
+    })
+  });
+
+  const db = openDatabase({ schema });
+  await db.init();
+  await db.connect({ factory: 'uploadOnly' });
+
+  await insertUser(db, 'first');
+  await vi.waitFor(async () => {
+    expect(uploaded).toStrictEqual(['first']);
+    expect(await pendingCrudEntries(db)).toBe(0);
+  });
+
+  await db.disconnect();
+  expect(connectorCount(db)).toBe(0);
+});
+
+test('connect with pinned upload function', async () => {
+  const upload = vi.fn(async ({ database }) => {
+    const tx = await database.getNextCrudTransaction();
+    await tx?.complete();
+  });
+
+  const db = openDatabase({ schema });
+  await insertUser(db);
+  await db.connect({ upload });
+
+  await vi.waitFor(async () => {
+    expect(upload).toHaveBeenCalled();
+    expect(await pendingCrudEntries(db)).toBe(0);
+  });
+});
+
+test('rejects unsupported connect calls', async () => {
+  const db = openDatabase({ schema });
+  await db.init();
+
+  await expect(db.connect({ fetchCredentials: async () => null, uploadData: async () => {} } as any)).rejects.toThrow(
+    /PowerSyncBackendConnector/
+  );
+  await expect(db.connect({ upload: async () => {}, params: { a: 1 } })).rejects.toThrow(/params/);
+  await expect(db.connect({ factory: 'does-not-exist' })).rejects.toThrow(/No sync factory/);
+  await expect(db.connect({ authenticator: { resolveCredentials: async () => 'token' } } as any)).rejects.toThrow(
+    /powerSyncEndpoint/
+  );
+  expect(connectorCount(db)).toBe(0);
+});
+
+test('resolves credentials through authenticator', async () => {
+  const resolveCredentials = vi.fn(async () => 'token');
+  registerSyncProvider({
+    unreachable: () => ({
+      // Nothing listens on this port, so connecting fails after resolving credentials.
+      powerSyncEndpoint: 'http://127.0.0.1:1',
+      authenticator: { resolveCredentials }
+    })
+  });
+
+  const db = openDatabase({ schema });
+  await db.connect({ factory: 'unreachable', retryDelayMs: 50 });
+
+  await vi.waitFor(() => {
+    expect(resolveCredentials).toHaveBeenCalled();
+    expect(db.currentStatus.dataFlowStatus.downloadError).toBeDefined();
+  });
+
+  await db.disconnect();
+  expect(connectorCount(db)).toBe(0);
+  const callsAfterDisconnect = resolveCredentials.mock.calls.length;
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(resolveCredentials).toHaveBeenCalledTimes(callsAfterDisconnect);
+});
+
+test('fails over to other database instances', async () => {
+  const calls: string[] = [];
+  let first: PowerSyncTauriDatabase | undefined = undefined;
+
+  registerSyncProvider({
+    failover: ({ database: owner }) => ({
+      async upload({ database }) {
+        if (owner === first) {
+          calls.push('first');
+          // Simulate a context that goes away while uploading.
+          await new Promise(() => {});
+        }
+
+        calls.push('second');
+        const tx = await database.getNextCrudTransaction();
+        await tx?.complete();
+      }
+    })
+  });
+
+  first = openDatabase({ schema });
+  const second = openDatabase({ schema });
+  await first.init();
+  await second.init();
+
+  await insertUser(first);
+  await first.connect({ factory: 'failover' });
+  await vi.waitFor(() => expect(calls).toStrictEqual(['first']));
+
+  // Unregistering the sync thread is what happens on the Rust side when the webview is reloaded or closed.
+  await simulateWindowGoingAway(first);
+  await vi.waitFor(async () => {
+    expect(calls).toStrictEqual(['first', 'second']);
+    expect(await pendingCrudEntries(second)).toBe(0);
+  });
+  expect(connectorCount(second)).toBe(1);
+});
+
+test('connect replaces previous connection', async () => {
+  const calls: string[] = [];
+  let abortedPendingUpload = false;
+
+  registerSyncProvider({
+    replacedA: () => ({
+      async upload({ abort }) {
+        calls.push('a');
+        await new Promise((resolve) => abort?.addEventListener('abort', resolve));
+        abortedPendingUpload = true;
+        throw abort?.reason;
+      }
+    }),
+    replacedB: () => ({
+      async upload({ database }) {
+        calls.push('b');
+        const tx = await database.getNextCrudTransaction();
+        await tx?.complete();
+      }
+    })
+  });
+
+  const first = openDatabase({ schema });
+  const second = openDatabase({ schema });
+  await first.init();
+  await second.init();
+
+  await insertUser(first);
+  await first.connect({ factory: 'replacedA' });
+  await vi.waitFor(() => expect(calls).toStrictEqual(['a']));
+
+  // Connecting from another instance replaces the connection, like it would on other platforms.
+  await second.connect({ factory: 'replacedB' });
+  await vi.waitFor(async () => {
+    expect(calls).toStrictEqual(['a', 'b']);
+    expect(await pendingCrudEntries(second)).toBe(0);
+  });
+
+  expect(abortedPendingUpload).toBe(true);
+  expect(connectorCount(first)).toBe(0);
+  expect(connectorCount(second)).toBe(1);
+});
+
+test('closing an instance keeps other instances connected', async () => {
+  const resolveCredentials = vi.fn(async () => 'token');
+  registerSyncProvider({
+    closing: () => ({ powerSyncEndpoint: 'http://127.0.0.1:1', authenticator: { resolveCredentials } })
+  });
+
+  const first = openDatabase({ schema });
+  const second = openDatabase({ schema });
+  await first.init();
+  await second.init();
+
+  await first.connect({ factory: 'closing', retryDelayMs: 50 });
+  await vi.waitFor(() => expect(resolveCredentials).toHaveBeenCalled());
+
+  // Sync continues, now using a connector created for the second instance.
+  await first.close();
+  const callsAfterClose = resolveCredentials.mock.calls.length;
+  await vi.waitFor(() => expect(resolveCredentials.mock.calls.length).toBeGreaterThan(callsAfterClose));
+  expect(connectorCount(second)).toBe(1);
+
+  // Closing the last instance disconnects.
+  await second.close();
+  await expectNoFurtherCalls(resolveCredentials);
+});
+
+test('close with disconnect: true disconnects all instances', async () => {
+  const resolveCredentials = vi.fn(async () => 'token');
+  registerSyncProvider({
+    closingAll: () => ({ powerSyncEndpoint: 'http://127.0.0.1:1', authenticator: { resolveCredentials } })
+  });
+
+  const first = openDatabase({ schema });
+  const second = openDatabase({ schema });
+  await first.init();
+  await second.init();
+
+  await first.connect({ factory: 'closingAll', retryDelayMs: 50 });
+  await vi.waitFor(() => expect(resolveCredentials).toHaveBeenCalled());
+
+  await first.close({ disconnect: true });
+  await vi.waitFor(() => expect(second.currentStatus.connecting).toBe(false));
+  expect(connectorCount(second)).toBe(0);
+  await expectNoFurtherCalls(resolveCredentials);
+});
+
+test('window-local connection disconnects when its window goes away', async () => {
+  const resolveCredentials = vi.fn(async () => 'token');
+
+  const first = openDatabase({ schema });
+  const second = openDatabase({ schema });
+  await first.init();
+  await second.init();
+
+  await first.connect({
+    powerSyncEndpoint: 'http://127.0.0.1:1',
+    authenticator: { resolveCredentials },
+    retryDelayMs: 50
+  });
+  await vi.waitFor(() => expect(resolveCredentials).toHaveBeenCalled());
+
+  // The second instance can't create this connector, so the database disconnects instead of waiting.
+  await simulateWindowGoingAway(first);
+  await vi.waitFor(() => {
+    expect(second.currentStatus.connecting).toBe(false);
+    expect(second.currentStatus.connected).toBe(false);
+  });
+  expect(connectorCount(second)).toBe(0);
+  await expectNoFurtherCalls(resolveCredentials);
 });

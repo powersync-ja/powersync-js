@@ -1,6 +1,12 @@
 use crate::database::SerializableSyncStatus;
+use crate::database::TauriDatabaseState;
 use crate::error::PowerSyncTauriError;
 use crate::handle::{Handle, SharedWithJavaScript};
+use crate::js_connector::{build_sync_options, ConnectOptions};
+use crate::sync_threads::{
+    ConnectorShape, JsConnection, RequestId, SyncRequest, SyncRequestSender, SyncThreadRegistry,
+    ThreadId,
+};
 use crate::{PowerSync, Result};
 use powersync::error::PowerSyncError;
 use powersync::schema::SchemaOrCustom;
@@ -15,7 +21,12 @@ use std::fmt::Formatter;
 use std::sync::Arc;
 use std::time::Duration;
 use tauri::async_runtime::Mutex;
-use tauri::{command, AppHandle, Runtime, State};
+use tauri::ipc::{Channel, JavaScriptChannelId};
+use tauri::{command, AppHandle, Runtime, State, Webview};
+
+/// Prefix of names for factories that only exist on a single thread, because `connect()` has been
+/// called with an authenticator or uploader instead of a factory name.
+const PINNED_FACTORY_PREFIX: &str = "__pinned:";
 
 #[derive(Deserialize)]
 pub enum Command {
@@ -36,6 +47,44 @@ pub enum Command {
         parameters: Option<serde_json::Value>,
     },
     GetSyncStatus(Handle),
+    RegisterSyncThread {
+        database: Handle,
+        channel: JavaScriptChannelId,
+        factories: Vec<String>,
+    },
+    UpdateSyncThreadFactories {
+        thread: ThreadId,
+        factories: Vec<String>,
+    },
+    UnregisterSyncThread {
+        database: Handle,
+        thread: ThreadId,
+        /// Whether to disconnect the database if no other JavaScript context has it open.
+        disconnect_if_last: bool,
+    },
+    Connect(Connect),
+    CompleteSyncRequest {
+        thread: ThreadId,
+        request: RequestId,
+        result: std::result::Result<serde_json::Value, String>,
+    },
+}
+
+#[derive(Deserialize)]
+pub struct Connect {
+    /// The database to connect.
+    pub database: Handle,
+    /// The sync thread calling `connect()`, which has already created a connector.
+    pub thread: ThreadId,
+    /// The id of the connector created by the calling thread.
+    pub connection: String,
+    /// The name of the factory to create connectors on other threads.
+    pub factory: String,
+    /// Whether the factory only exists on the calling thread.
+    pub pinned: bool,
+    pub shape: ConnectorShape,
+    #[serde(default)]
+    pub options: ConnectOptions,
 }
 
 #[derive(Deserialize)]
@@ -277,12 +326,14 @@ pub enum CommandResult {
         changes: u64,
     },
     SyncStatus(SerializableSyncStatus),
+    CreatedSyncThread(ThreadId),
     Void,
 }
 
 #[command]
 pub(crate) async fn powersync<R: Runtime>(
     app: AppHandle<R>,
+    webview: Webview<R>,
     powersync: State<'_, PowerSync<R>>,
     command: Command,
 ) -> Result<CommandResult> {
@@ -350,8 +401,8 @@ pub(crate) async fn powersync<R: Runtime>(
         }
         Command::Disconnect(handle) => {
             let handle = powersync.handles.lookup(handle)?;
-            let database = handle.as_database()?;
-            database.disconnect().await;
+            let state = handle.as_database_state()?;
+            disconnect(state, &powersync.sync_threads).await;
 
             CommandResult::Void
         }
@@ -399,7 +450,165 @@ pub(crate) async fn powersync<R: Runtime>(
 
             CommandResult::SyncStatus(SerializableSyncStatus(database.status()))
         }
+        Command::RegisterSyncThread {
+            database,
+            channel,
+            factories,
+        } => {
+            let handle = powersync.handles.lookup(database)?;
+            let state = handle.as_database_state()?;
+
+            let channel: Channel<SyncRequest> = channel.channel_on(webview.clone());
+            let sender: SyncRequestSender =
+                Arc::new(move |message| channel.send(message).map_err(|e| e.to_string()));
+
+            let thread = powersync.sync_threads.register(
+                webview.label().to_string(),
+                webview.window().label().to_string(),
+                state.event_key,
+                factories,
+                sender,
+            );
+            CommandResult::CreatedSyncThread(thread)
+        }
+        Command::UpdateSyncThreadFactories { thread, factories } => {
+            if !powersync
+                .sync_threads
+                .update_factories(thread, factories, |name| {
+                    name.starts_with(PINNED_FACTORY_PREFIX)
+                })
+            {
+                return Err(PowerSyncTauriError::NoSuchSyncThread(thread));
+            }
+
+            CommandResult::Void
+        }
+        Command::UnregisterSyncThread {
+            database,
+            thread,
+            disconnect_if_last,
+        } => {
+            let registry = &powersync.sync_threads;
+            registry.unregister(thread);
+
+            if disconnect_if_last {
+                let handle = powersync.handles.lookup(database)?;
+                let state = handle.as_database_state()?;
+
+                // Windows that were closed or reloaded have already been removed from the thread
+                // table, so this only counts database instances that are still alive.
+                if !registry.has_threads_for(state.event_key) {
+                    disconnect(state, registry).await;
+                }
+            }
+
+            CommandResult::Void
+        }
+        Command::CompleteSyncRequest {
+            thread,
+            request,
+            result,
+        } => {
+            powersync.sync_threads.complete(thread, request, result);
+            CommandResult::Void
+        }
+        Command::Connect(connect) => {
+            let handle = powersync.handles.lookup(connect.database)?;
+            let state = handle.as_database_state()?;
+            let registry = &powersync.sync_threads;
+
+            if registry.thread_database(connect.thread) != Some(state.event_key) {
+                return Err(PowerSyncTauriError::NoSuchSyncThread(connect.thread));
+            }
+
+            let connection = Arc::new(JsConnection::new(
+                connect.connection,
+                state.event_key,
+                connect.factory,
+                connect.pinned,
+                connect.shape,
+                connect.thread,
+            ));
+            let options =
+                match build_sync_options(registry.clone(), connection.clone(), &connect.options) {
+                    Ok(options) => options,
+                    Err(e) => {
+                        // Dispose the connector the caller has created for this connection.
+                        registry.retire(&connection);
+                        return Err(e);
+                    }
+                };
+
+            if connection.pinned {
+                registry.add_factory(connect.thread, connection.factory.clone());
+            }
+
+            // Like the web SDK, the latest connect() call wins: It replaces the current connection
+            // (regardless of which JavaScript context it's been established from).
+            {
+                let mut current = state.js_connection.lock().await;
+                let previous = current.replace(connection.clone());
+                // This stops the sync tasks of the previous connection before starting new ones.
+                state.database.connect(options).await;
+                if let Some(previous) = previous {
+                    registry.retire(&previous);
+                }
+            }
+
+            if connection.pinned {
+                disconnect_when_caller_goes_away(state, registry.clone(), connection);
+            }
+
+            CommandResult::Void
+        }
     };
 
     Ok(response)
+}
+
+/// Disconnects a database, cancelling the JavaScript connection (if any).
+async fn disconnect(state: &TauriDatabaseState, registry: &SyncThreadRegistry) {
+    let mut current = state.js_connection.lock().await;
+    // Disconnect first so that sync tasks stop before pending JavaScript callbacks are cancelled
+    // (which would otherwise surface as sync errors).
+    state.database.disconnect().await;
+    if let Some(previous) = current.take() {
+        registry.retire(&previous);
+    }
+}
+
+/// Connectors passed to `connect()` directly (instead of through a named factory) only exist in
+/// the calling JavaScript context. When that context goes away, nothing can serve the connection
+/// anymore, so we disconnect the database instead of waiting forever.
+fn disconnect_when_caller_goes_away(
+    state: &Arc<TauriDatabaseState>,
+    registry: Arc<SyncThreadRegistry>,
+    connection: Arc<JsConnection>,
+) {
+    // Don't keep the database alive just for this task.
+    let state = Arc::downgrade(state);
+
+    tauri::async_runtime::spawn(async move {
+        if !registry
+            .wait_until_removed(connection.preferred_thread(), &connection)
+            .await
+        {
+            // The connection has been replaced or disconnected in the meantime.
+            return;
+        }
+
+        let Some(state) = state.upgrade() else {
+            return;
+        };
+
+        let mut current = state.js_connection.lock().await;
+        if current
+            .as_ref()
+            .is_some_and(|c| Arc::ptr_eq(c, &connection))
+        {
+            state.database.disconnect().await;
+            current.take();
+            registry.retire(&connection);
+        }
+    });
 }

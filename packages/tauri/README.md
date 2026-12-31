@@ -73,6 +73,53 @@ const db = new PowerSyncTauriDatabase({
 });
 ```
 
+## Connecting from JavaScript
+
+The sync client always runs in Rust, so that it keeps running while windows are opened, closed or reloaded. It calls into JavaScript to obtain authentication tokens and to upload local changes.
+
+Because any window can go away at any time, connectors are created by named _sync factories_ that every window registers. Define them once in a module that each window's entry point imports:
+
+```TypeScript
+// sync-provider.ts
+import { defineSyncProvider, registerSyncProvider } from '@powersync/tauri-plugin';
+
+export const provider = defineSyncProvider({
+  main: () => ({
+    powerSyncEndpoint: 'https://[your instance].powersync.journeyapps.com',
+    authenticator: new MyAuthenticator(),
+    upload: async ({ database }) => {
+      const transaction = await database.getNextCrudTransaction();
+      // ... upload transaction.crud to your backend
+      await transaction?.complete();
+    }
+  })
+});
+
+registerSyncProvider(provider);
+```
+
+Then, connect from any window:
+
+```TypeScript
+import './sync-provider';
+
+await db.connect({ factory: 'main' });
+```
+
+The connector created in the window calling `connect()` is used first. When that window is closed or reloaded, pending and future requests continue in another window that has the database open and the factory registered. If no such window exists, requests wait until one does. Factories should therefore behave the same in every window.
+
+As on other platforms, calling `connect()` again (from any window) replaces the current connection, and `disconnect()` stops syncing for all windows.
+
+Calling `close()` on a database only disconnects it if no other window has it open. Pass `{ disconnect: true }` to disconnect it for all windows.
+
+You can also pass an authenticator and upload function directly (`db.connect({ powerSyncEndpoint, authenticator, upload })`). These only exist in the calling window, so the database disconnects when that window is closed or reloaded.
+
+Some limitations apply when connecting from JavaScript:
+
+- `PowerSyncBackendConnector` is not supported. Use an `Authenticator` and an upload function instead.
+- The `params`, `appMetadata`, `fetchStrategy`, `crudUploadThrottleMs`, `connectTimeoutMs` and `diagnostics` options are not supported and throw. Only the HTTP connection method is available.
+- Don't mix `connect()` calls from JavaScript and Rust for the same database.
+
 ## Sharing databases
 
 Multiple Tauri windows opening the same `PowerSyncTauriDatabase` (as identified by its file name) will share the same underlying database.
@@ -108,11 +155,6 @@ async fn connect<R: Runtime>(
 ## Demos
 
 For a simple example app using Tauri, check out the [demos/tauri-app](../../demos/tauri-app/) demo.
-
-## Current limitations
-
-- Connecting to the PowerSync service is only possible from Rust.
-  Calling `connect()` from JavaScript will throw.
 
 ## Found a bug or need help?
 

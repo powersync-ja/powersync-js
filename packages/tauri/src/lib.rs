@@ -9,16 +9,20 @@ use std::sync::{Arc, Weak};
 use std::{collections::HashMap, sync::Mutex};
 use tauri::{
     plugin::{Builder, TauriPlugin},
-    AppHandle, Manager, Runtime,
+    webview::PageLoadEvent,
+    AppHandle, Manager, RunEvent, Runtime, WindowEvent,
 };
 
 mod commands;
 mod database;
 mod error;
 mod handle;
+mod js_connector;
+mod sync_threads;
 
 use crate::database::TauriDatabaseState;
 use crate::handle::JavaScriptHandles;
+use crate::sync_threads::SyncThreadRegistry;
 pub use error::Result;
 
 /// Extensions to [`tauri::App`], [`tauri::AppHandle`] and [`tauri::Window`] to access the PowerSync
@@ -39,6 +43,9 @@ pub struct PowerSync<R: Runtime> {
     event_id_counter: AtomicI32,
     http_client: reqwest::Client,
     pub(crate) handles: JavaScriptHandles,
+    /// JavaScript contexts able to run connector callbacks for databases connected from
+    /// JavaScript.
+    pub(crate) sync_threads: Arc<SyncThreadRegistry>,
 }
 
 impl<R: Runtime> PowerSync<R> {
@@ -112,12 +119,30 @@ pub fn init<R: Runtime>() -> TauriPlugin<R> {
     init_with_options(PowerSyncOptions::default())
 }
 
+/// Installs the registry that sync factories (used to create connectors when databases are
+/// connected from JavaScript) are registered in. The JavaScript package creates this registry
+/// itself if it's missing, but installing it here ensures a single registry exists for each
+/// webview before any app code runs.
+const SYNC_REGISTRY_INIT_SCRIPT: &str = r#"
+(function () {
+  if (!globalThis.__POWERSYNC_TAURI_SYNC__) {
+    Object.defineProperty(globalThis, '__POWERSYNC_TAURI_SYNC__', {
+      value: { factories: Object.create(null), listeners: new Set() },
+      enumerable: false,
+      writable: false,
+      configurable: false
+    });
+  }
+})();
+"#;
+
 /// Initializes the plugin with the given [PowerSyncOptions].
 pub fn init_with_options<R: Runtime>(options: PowerSyncOptions) -> TauriPlugin<R> {
     let http_client = options.http_client.unwrap_or_default();
 
     Builder::new("powersync")
         .invoke_handler(tauri::generate_handler![commands::powersync])
+        .js_init_script(SYNC_REGISTRY_INIT_SCRIPT)
         .setup(move |app, _api| {
             let powersync = PowerSync {
                 app: PhantomData::<AppHandle<R>>,
@@ -125,9 +150,31 @@ pub fn init_with_options<R: Runtime>(options: PowerSyncOptions) -> TauriPlugin<R
                 handles: Default::default(),
                 event_id_counter: Default::default(),
                 http_client,
+                sync_threads: Default::default(),
             };
             app.manage(powersync);
             Ok(())
+        })
+        .on_page_load(|webview, payload| {
+            // A page load (reload or navigation) means all JavaScript state in the webview is
+            // gone, so it can no longer run connector callbacks.
+            if payload.event() == PageLoadEvent::Started {
+                if let Some(powersync) = webview.try_state::<PowerSync<R>>() {
+                    powersync.sync_threads.remove_webview(webview.label());
+                }
+            }
+        })
+        .on_event(|app, event| {
+            if let RunEvent::WindowEvent {
+                label,
+                event: WindowEvent::Destroyed,
+                ..
+            } = event
+            {
+                if let Some(powersync) = app.try_state::<PowerSync<R>>() {
+                    powersync.sync_threads.remove_window(label);
+                }
+            }
         })
         .build()
 }
