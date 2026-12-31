@@ -84,7 +84,9 @@ export class RawSqliteConnection {
     }
     await this.executeRaw(`PRAGMA cache_size = -${this.options.cacheSizeKb};`);
     if (isSimpleOpfsVfs) {
-      // This VFS does not support deleting files, so we use the TRUNCATE journaling mode instead.
+      // This VFS does not support deleting files, so we use the TRUNCATE journaling mode instead. SQLite reads the database
+      // before changing the mode, so a journal left behind by an interrupted transaction is always rolled back in the
+      // default DELETE mode. The VFS truncates the journal in that case.
       await this.executeRaw(`PRAGMA journal_mode = TRUNCATE`);
     }
 

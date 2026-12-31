@@ -1,4 +1,12 @@
-import { LogRecord, PowerSyncDatabase, WASQLiteOpenFactory, WASQLiteVFS, WebDBAdapter } from '@powersync/web';
+import {
+  LogRecord,
+  PowerSyncDatabase,
+  Transaction,
+  WASQLiteOpenFactory,
+  WASQLiteVFS,
+  WebDBAdapter,
+  WebSQLOpenOptions
+} from '@powersync/web';
 import { InMemoryWriteAheadLogPool } from '../lib/db/adapters/memory-pool/client.js';
 import { v4 as uuid } from 'uuid';
 import { describe, expect, it, vi } from 'vitest';
@@ -48,7 +56,7 @@ describe(
 
 describe('Simple OPFS', () => {
   describe.for([[undefined], ['fallback']])('mode %s', ([mode]) => {
-    function openDatabase(name: string) {
+    function openDatabase(name: string, options?: Partial<WebSQLOpenOptions>) {
       return generateTestDb({
         factory: new WASQLiteOpenFactory({
           logger: defaultTestLogger,
@@ -56,7 +64,8 @@ describe('Simple OPFS', () => {
             dbFilename: name,
             vfs: WASQLiteVFS.SimpleOpfsVFS,
             databaseWorkerLogLevel: defaultLogLevel,
-            simpleMode: mode
+            simpleMode: mode,
+            ...options
           }
         }),
         schema: TEST_SCHEMA
@@ -95,8 +104,68 @@ describe('Simple OPFS', () => {
       db = openDatabase(name);
       expect(await db.getAll('SELECT name FROM customers')).toEqual([{ name: 'test' }]);
     });
+
+    it('recovers from an interrupted write transaction', async () => {
+      const numRows = 500;
+      async function replaceCustomers(tx: Transaction, name: string) {
+        await tx.execute('DELETE FROM customers');
+        await tx.executeBatch(
+          'INSERT INTO customers (id, name, email) VALUES (uuid(), ?, ?)',
+          new Array(numRows).fill([name, 'x'.repeat(500)])
+        );
+      }
+
+      // Use a small page cache, so that SQLite writes uncommitted pages to the database file (and the original pages to
+      // the rollback journal) before the transaction completes.
+      const source = openDatabase(crypto.randomUUID(), { cacheSizeKb: 100 });
+      await source.writeTransaction((tx) => replaceCustomers(tx, 'old'));
+
+      // Copying the files in the middle of a transaction leaves the copy in the same state as a tab closed at that point.
+      const interruptedName = crypto.randomUUID();
+      await source.writeTransaction(async (tx) => {
+        await replaceCustomers(tx, 'new');
+        await copySimpleOpfsDatabase(source.database.name, interruptedName);
+        await tx.rollback();
+      });
+
+      // Without a journal to roll back, opening the copy would not test recovery.
+      const journal = await readSimpleOpfsFile(interruptedName, 'journal');
+      expect(journal.size).toBeGreaterThan(0);
+
+      const db = openDatabase(interruptedName);
+      const countByName = 'SELECT name, count(*) AS count FROM customers GROUP BY name ORDER BY name';
+      expect(await db.getAll(countByName)).toEqual([{ name: 'old', count: numRows }]);
+      expect(await db.get('PRAGMA integrity_check')).toEqual({ integrity_check: 'ok' });
+
+      await db.execute('INSERT INTO customers (id, name) VALUES (uuid(), ?)', ['after']);
+      expect(await db.getAll(countByName)).toEqual([
+        { name: 'after', count: 1 },
+        { name: 'old', count: numRows }
+      ]);
+    });
   });
 });
+
+async function openSimpleOpfsDirectory(dbFilename: string) {
+  const root = await navigator.storage.getDirectory();
+  const parent = await root.getDirectoryHandle('powersync', { create: true });
+  return await parent.getDirectoryHandle(dbFilename, { create: true });
+}
+
+async function readSimpleOpfsFile(dbFilename: string, file: 'database' | 'journal') {
+  const directory = await openSimpleOpfsDirectory(dbFilename);
+  return await (await directory.getFileHandle(file)).getFile();
+}
+
+async function copySimpleOpfsDatabase(from: string, to: string) {
+  const target = await openSimpleOpfsDirectory(to);
+  for (const file of ['database', 'journal'] as const) {
+    const handle = await target.getFileHandle(file, { create: true });
+    const writable = await handle.createWritable();
+    await writable.write(await readSimpleOpfsFile(from, file));
+    await writable.close();
+  }
+}
 
 describe('Basic - With auto VFS', () => {
   describe.for([[true], [false]])('useWebWorker: %s', ([useWebWorker]) => {
