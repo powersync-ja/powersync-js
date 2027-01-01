@@ -707,6 +707,44 @@ describe('attachment queue', () => {
     downloadGate.resolve(createMockJpegBuffer());
   });
 
+  it('deleteFile during an in-flight upload should still delete the remote file', { timeout: 10000 }, async () => {
+    const uploadStarted = deferred();
+    const uploadGate = deferred();
+    const slowUpload = vi.fn().mockImplementation(() => {
+      uploadStarted.resolve();
+      return uploadGate.promise;
+    });
+
+    const slowQueue = new AttachmentQueue({
+      db,
+      watchAttachments,
+      remoteStorage: { downloadFile: mockDownloadFile, uploadFile: slowUpload, deleteFile: mockDeleteFile },
+      localStorage: mockLocalStorage,
+      syncIntervalMs: INTERVAL_MILLISECONDS,
+      archivedCacheLimit: 0
+    });
+    onTestFinished(() => slowQueue.stopSync());
+
+    await slowQueue.startSync();
+
+    const saved = await slowQueue.saveFile({
+      data: createMockJpegBuffer(),
+      fileExtension: 'jpg'
+    });
+    await uploadStarted.promise;
+
+    await slowQueue.deleteFile({ id: saved.id });
+    uploadGate.resolve();
+
+    await vi.waitFor(() => expect(mockDeleteFile).toHaveBeenCalledTimes(1), { timeout: 5000 });
+    expect(mockDeleteFile.mock.calls[0][0].id).toBe(saved.id);
+
+    await vi.waitFor(
+      async () => expect(await db.getAll('SELECT id FROM attachments WHERE id = ?', [saved.id])).toEqual([]),
+      { timeout: 5000 }
+    );
+  });
+
   it(
     'stopSync should release a sync call queued behind a stalled batch instead of leaving it hanging',
     { timeout: 10000 },

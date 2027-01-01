@@ -165,7 +165,7 @@ export class AttachmentContext {
   }
 
   async getAttachment(id: string): Promise<AttachmentRecord | undefined> {
-    const attachment = await this.db.get(
+    const attachment = await this.db.getOptional(
       /* sql */
       `
         SELECT

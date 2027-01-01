@@ -74,24 +74,23 @@ export class SyncingService {
       }
 
       try {
-        let updated: AttachmentRecord;
         switch (attachment.state) {
           case AttachmentState.QUEUED_UPLOAD:
-            updated = await this.uploadAttachment(attachment);
+            await this.persistTransferResult(attachment, await this.uploadAttachment(attachment));
             break;
           case AttachmentState.QUEUED_DOWNLOAD:
-            updated = await this.downloadAttachment(attachment);
+            await this.persistTransferResult(attachment, await this.downloadAttachment(attachment));
             break;
-          case AttachmentState.QUEUED_DELETE:
+          case AttachmentState.QUEUED_DELETE: {
             // `deleteAttachment` needs a context (it removes the row in a
             // transaction); briefly re-acquire the mutex for just this row.
-            updated = await this.attachmentService.withContext((ctx) => this.deleteAttachment(attachment, ctx));
+            const updated = await this.attachmentService.withContext((ctx) => this.deleteAttachment(attachment, ctx));
+            await this.attachmentService.withContext((ctx) => ctx.saveAttachments([updated]));
             break;
+          }
           default:
             continue;
         }
-
-        await this.attachmentService.withContext((ctx) => ctx.saveAttachments([updated]));
       } catch (error) {
         this.logger.log({
           level: LogLevels.warn,
@@ -100,6 +99,38 @@ export class SyncingService {
         });
       }
     }
+  }
+
+  /**
+   * Persists the outcome of an upload or download.
+   *
+   * The transfer ran outside the attachment-service mutex, so `deleteFile` or watched-attachment
+   * processing may have moved the row to another state since the batch was read. That newer state wins.
+   */
+  private async persistTransferResult(queued: AttachmentRecord, result: AttachmentRecord): Promise<void> {
+    await this.attachmentService.withContext(async (ctx) => {
+      const current = await ctx.getAttachment(queued.id);
+      if (current == null) {
+        return;
+      }
+
+      if (current.state === queued.state) {
+        await ctx.saveAttachments([result]);
+        return;
+      }
+
+      this.logger.log({
+        level: LogLevels.info,
+        message: `Attachment ${queued.id} changed state during its transfer; keeping the newer state`
+      });
+      await ctx.saveAttachments([
+        {
+          ...current,
+          localUri: result.localUri ?? current.localUri,
+          hasSynced: current.state === AttachmentState.ARCHIVED ? result.hasSynced : current.hasSynced
+        }
+      ]);
+    });
   }
 
   /**
