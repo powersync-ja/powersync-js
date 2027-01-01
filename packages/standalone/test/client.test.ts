@@ -265,6 +265,28 @@ test('restarts when acquiring new streams on a running connection', async ({ ser
   expect(streamNames(service.lastRequest)).toEqual(['tasks']);
 });
 
+test('waits for the new connection when a local write is released', async ({ client, service, acquireStreams }) => {
+  const tasksSynced = acquireStreams([{ name: 'tasks' }]).waitForSync();
+  await service.waitForRequest(1);
+  service.sync('a', 'tasks', { '1': { title: 'task' } });
+  await tasksSynced;
+
+  let synced = false;
+  const listsSynced = acquireStreams([{ name: 'lists' }])
+    .waitForSync()
+    .then(() => (synced = true));
+  await service.waitForRequest(2);
+
+  // Releasing the write retries the last checkpoint, which belongs to the previous connection.
+  client.markLocalWrite().release();
+  await new Promise((r) => setTimeout(r, 10));
+  expect(synced).toBe(false);
+
+  service.sync('b', 'lists', { '1': { title: 'list' } });
+  await listsSynced;
+  expect(client.tableSnapshot('lists').get('1')).toStrictEqual({ title: 'list' });
+});
+
 test('confirms writes once the requested checkpoint is applied', async ({ client, service, acquireStreams }) => {
   const ready = acquireStreams([{ name: 'tasks' }]).waitForSync();
   await service.waitForRequest(1);

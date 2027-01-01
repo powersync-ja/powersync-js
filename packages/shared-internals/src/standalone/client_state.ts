@@ -46,6 +46,10 @@ export class DownloadClientState {
     streams: StreamSubscriptionRequest,
     metadata?: Record<string, string>
   ): StreamingSyncRequest {
+    // Checkpoints are tied to a connection, the new one sends its own before we can apply anything.
+    this.#checkpoint = undefined;
+    this.#checkpointComplete = false;
+
     const buckets = this.#oplog.buckets
       .values()
       .filter((f) => f.lastEntry >= 0n)
