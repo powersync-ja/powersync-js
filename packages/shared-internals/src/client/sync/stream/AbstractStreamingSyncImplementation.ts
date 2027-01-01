@@ -855,8 +855,9 @@ The next upload iteration will be delayed.`
         } else {
           remote.invalidateCredentials();
 
-          // Restart iteration after the credentials have been refreshed.
-          remote.fetchCredentials().then(
+          // Restart iteration after the credentials have been refreshed. prefetchCredentials caches them, so the
+          // reconnect uses this token instead of fetching another one.
+          remote.prefetchCredentials().then(
             (_) => {
               notifyTokenRefreshed?.();
             },

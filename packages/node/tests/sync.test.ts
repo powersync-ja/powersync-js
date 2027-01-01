@@ -611,6 +611,36 @@ describe('Sync', () => {
     await vi.waitFor(() => expect(syncService.connectedListeners).toHaveLength(1), { timeout: 2000 });
   });
 
+  mockSyncServiceTest('reconnects with prefetched credentials when the token expires soon', async ({ syncService }) => {
+    let fetchCredentialsCount = 0;
+    const connector = new TestConnector();
+    connector.fetchCredentials = async () => {
+      fetchCredentialsCount++;
+      return {
+        endpoint: 'https://powersync.example.org',
+        token: `token-${fetchCredentialsCount}`
+      };
+    };
+
+    const streamTokens: (string | null)[] = [];
+    syncService.installRequestInterceptor(async (request) => {
+      if (request.url.endsWith('/sync/stream')) {
+        streamTokens.push(request.headers.get('Authorization'));
+      }
+    });
+
+    const database = await syncService.createDatabase();
+    await database.connect(connector, defaultConnectOptions);
+    await vi.waitFor(() => expect(syncService.connectedListeners).toHaveLength(1));
+    expect(streamTokens).toStrictEqual(['Token token-1']);
+
+    // The token is still valid but expires soon, so the SDK fetches a new one and then reconnects with it.
+    syncService.pushLine({ token_expires_in: 5 });
+    await vi.waitFor(() => expect(streamTokens).toHaveLength(2));
+    expect(streamTokens[1]).toStrictEqual('Token token-2');
+    expect(fetchCredentialsCount).toStrictEqual(2);
+  });
+
   mockSyncServiceTest('reconnects immediately after changed connection', async ({ syncService }) => {
     let database = await syncService.createDatabase();
     database.connect(new TestConnector(), {
