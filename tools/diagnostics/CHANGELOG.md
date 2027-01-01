@@ -1,5 +1,13 @@
 # @powersync/diagnostics
 
+## 0.1.3
+
+### Patch Changes
+
+- Updated dependencies [2fb4c05]
+  - @powersync/diagnostics-ui@0.0.6
+  - @powersync/web@2.7.3
+
 ## 0.1.2
 
 ### Patch Changes
