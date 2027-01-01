@@ -80,4 +80,29 @@ describe('PowerSyncClient', () => {
     });
     await iterator.return(undefined);
   });
+
+  test('does not retry the checkpoint of a previous connection', async () => {
+    const { service, client } = setup();
+    let iterator = client.streamingSync(syncRequest);
+    await iterator.next();
+
+    service.push({ checkpoint: { last_op_id: '0', buckets: [] } });
+    service.push({ checkpoint_complete: { last_op_id: '0' } });
+    expect(await iterator.next()).toStrictEqual({
+      done: false,
+      value: { type: 'rows', changes: { updatedRows: new Map() } }
+    });
+    await iterator.return(undefined);
+
+    // The new connection hasn't received a checkpoint yet, so there is nothing to retry.
+    iterator = client.streamingSync(syncRequest);
+    await iterator.next();
+    client.retryCheckpoint();
+    service.push({ token_expires_in: 60 });
+    expect(await iterator.next()).toStrictEqual({
+      done: false,
+      value: { type: 'keepalive', keepalive: { token_expires_in: 60 } }
+    });
+    await iterator.return(undefined);
+  });
 });
