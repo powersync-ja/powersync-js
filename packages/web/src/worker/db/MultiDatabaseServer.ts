@@ -130,7 +130,16 @@ export class MultiDatabaseServer {
           await connection.initWithModule(module, vfs);
         } catch (e) {
           // Close the connection and its file handles while we still have exclusive access.
-          await withSafeConcurrency.close(returnLease);
+          try {
+            await withSafeConcurrency.close(returnLease);
+          } catch (error) {
+            // Don't let this hide the original error, which is the reason for closing the connection.
+            logger.log({
+              level: LogLevels.warn,
+              message: 'Could not close database after failing to open it',
+              error
+            });
+          }
           throw e;
         }
         returnLease();

@@ -40,6 +40,15 @@ export interface RawWaSqliteDatabaseOptions {
 }
 
 /**
+ * The parts of wa-sqlite file systems used to close files without going through SQLite.
+ */
+interface OpenFilesVfs {
+  /** Open files by id. Not all file systems expose this. */
+  mapIdToFile?: Map<number, unknown>;
+  jClose(fileId: number): number | Promise<number>;
+}
+
+/**
  * A small wrapper around WA-sqlite to help with opening databases and running statements by preparing them internally.
  *
  * This is an internal class, and it must never be used directly. Wrappers are required to ensure raw connections aren't
@@ -47,6 +56,7 @@ export interface RawWaSqliteDatabaseOptions {
  */
 export class RawSqliteConnection {
   private _sqliteAPI: SQLiteAPI | null = null;
+  private vfs: OpenFilesVfs | null = null;
   private sqlite3_stmt_isexplain!: (stmt: number) => 0 | 1 | 2;
 
   /**
@@ -65,6 +75,7 @@ export class RawSqliteConnection {
   }
 
   async initWithModule(module: any, vfs: any) {
+    this.vfs = vfs;
     const api = (this._sqliteAPI = await this.openSQLiteAPI(module, vfs));
     let fileName = this.options.filename;
     const isSimpleOpfsVfs = this.options.vfs == WASQLiteVFS.SimpleOpfsVFS;
@@ -238,8 +249,25 @@ export class RawSqliteConnection {
         }
       }
 
-      await api.close(this.db);
-      this.db = 0;
+      try {
+        await api.close(this.db);
+      } catch (e) {
+        // SQLite refuses to close connections with unfinalized statements, and then doesn't close their files either.
+        await this.closeOpenFiles();
+        throw e;
+      } finally {
+        this.db = 0;
+      }
+    }
+  }
+
+  /**
+   * Closes files SQLite has left open, which releases their access handles and navigator locks. The connection can't be
+   * used afterwards.
+   */
+  private async closeOpenFiles() {
+    for (const fileId of [...(this.vfs?.mapIdToFile?.keys() ?? [])]) {
+      await this.vfs!.jClose(fileId);
     }
   }
 
