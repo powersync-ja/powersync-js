@@ -613,6 +613,41 @@ describe('Triggers', () => {
     expect(changes[4].__previous_value).toBeNull();
   });
 
+  databaseTest('Should extract columns named like SQL keywords', async ({ database }) => {
+    await database.updateSchema(
+      new Schema({
+        todos: new Table({
+          order: column.integer,
+          group: column.text
+        })
+      })
+    );
+
+    const changes: ExtractedTriggerDiffRecord<{ order: number; group: string }>[] = [];
+    const errors: unknown[] = [];
+
+    await database.triggers.trackTableDiff({
+      source: 'todos',
+      when: {
+        [DiffTriggerOperation.INSERT]: 'TRUE'
+      },
+      onChange: async (context) => {
+        try {
+          changes.push(...(await context.withExtractedDiff('SELECT * FROM DIFF')));
+        } catch (e) {
+          errors.push(e);
+        }
+      }
+    });
+
+    await database.execute('INSERT INTO todos (id, "order", "group") VALUES (uuid(), ?, ?);', [1, 'first']);
+
+    await vi.waitFor(() => expect(changes.length + errors.length).toEqual(1), { timeout: 1000, interval: 100 });
+    expect(errors).toEqual([]);
+    expect(changes[0].order).toEqual(1);
+    expect(changes[0].group).toEqual('first');
+  });
+
   databaseTest('Should cast operation_id as string with withDiff option', async ({ database }) => {
     const results: TriggerDiffRecord<string>[] = [];
 
