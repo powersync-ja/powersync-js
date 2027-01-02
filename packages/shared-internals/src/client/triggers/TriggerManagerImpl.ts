@@ -177,7 +177,7 @@ export class TriggerManagerImpl implements TriggerManager {
    */
   async cleanupResources() {
     // we use the database here since cleanupResources is called during the PowerSyncDatabase initialization
-    await this.db.database.writeLock(async (ctx) => {
+    await this.db.database.writeTransaction(async (ctx) => {
       /**
        * Note: We only cleanup persisted triggers. These are tracked in the sqlite_master table.
        * temporary triggers will not be affected by this.
@@ -308,9 +308,9 @@ export class TriggerManagerImpl implements TriggerManager {
     });
 
     /**
-     * Declare the cleanup function early since if any of the init steps fail,
-     * we need to ensure we can cleanup the created resources.
-     * We unfortunately cannot rely on transaction rollback.
+     * Declare the cleanup function early since if any of the init steps fail
+     * when using an external setupContext, we cannot rely on transaction rollback
+     * and need to clean up the created resources manually.
      */
     const cleanup = async (options?: TriggerRemoveCallbackOptions) => {
       const { context } = options ?? {};
@@ -318,13 +318,13 @@ export class TriggerManagerImpl implements TriggerManager {
       const doCleanup = async (tx: LockContext) => {
         await this.removeTriggers(tx, triggerIds);
         await tx.execute(`DROP TABLE IF EXISTS ${destination};`);
-        await releaseStorageClaim?.();
       };
       if (context) {
         await doCleanup(context);
       } else {
-        await this.db.writeLock(doCleanup);
+        await this.db.writeTransaction(doCleanup);
       }
+      await releaseStorageClaim?.();
     };
 
     const setup = async (tx: LockContext) => {
@@ -413,12 +413,17 @@ export class TriggerManagerImpl implements TriggerManager {
       if (setupContext) {
         await setup(setupContext);
       } else {
-        await this.db.writeLock(setup);
+        await this.db.writeTransaction(setup);
       }
       return cleanup;
     } catch (error) {
       try {
-        await cleanup(setupContext ? { context: setupContext } : undefined);
+        if (setupContext) {
+          await cleanup({ context: setupContext });
+        } else {
+          disposeWarningListener();
+          await releaseStorageClaim?.();
+        }
       } catch (cleanupError) {
         throw new AggregateError([error, cleanupError], 'Error during operation and cleanup');
       }

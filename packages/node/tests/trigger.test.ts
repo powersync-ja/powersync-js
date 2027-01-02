@@ -8,7 +8,8 @@ import {
   Table,
   TriggerDiffRecord
 } from '@powersync/common';
-import { describe, expect, vi } from 'vitest';
+import type { TriggerClaimManager, TriggerManagerImpl } from '@powersync/shared-internals';
+import { describe, expect, onTestFinished, vi } from 'vitest';
 import { Database, databaseTest } from './utils.js';
 
 describe('Triggers', () => {
@@ -809,5 +810,308 @@ describe('Triggers', () => {
       [table]
     );
     expect(tableRows.length).toEqual(0);
+  });
+
+  describe('Transactional trigger DDL', () => {
+    const getTriggerManager = (database: unknown) => (database as { triggersImpl: TriggerManagerImpl }).triggersImpl;
+
+    const getClaimManager = (database: unknown) =>
+      (getTriggerManager(database) as unknown as { options: { claimManager: TriggerClaimManager } }).options
+        .claimManager;
+
+    const trackWriteCommits = (database: { database: { writeLock: (...args: any[]) => any } }) => {
+      let inTransaction = false;
+      let commits = 0;
+
+      const origWriteLock = database.database.writeLock.bind(database.database);
+      const spy = vi.spyOn(database.database, 'writeLock').mockImplementation((fn: any, options: any) =>
+        origWriteLock(async (ctx: any) => {
+          const origExecute = ctx.execute.bind(ctx);
+          const execSpy = vi.spyOn(ctx, 'execute').mockImplementation(async (sql: string, params?: any[]) => {
+            const normalized = sql
+              .replace(/\/\*[\s\S]*?\*\/|--[^\n]*/g, ' ')
+              .trim()
+              .toUpperCase();
+            const isBegin = /^BEGIN\b/.test(normalized);
+            const isCommit = /^(COMMIT|END)\b/.test(normalized);
+            const isRollback = /^ROLLBACK\b(?!\s+TO\b)/.test(normalized);
+            const isWrite = /^(CREATE|DROP|INSERT|UPDATE|DELETE|ALTER|REPLACE|VACUUM|REINDEX|ANALYZE)\b/.test(
+              normalized
+            );
+
+            if (isBegin) {
+              const res = await origExecute(sql, params);
+              inTransaction = true;
+              return res;
+            }
+            if (isCommit) {
+              const res = await origExecute(sql, params);
+              inTransaction = false;
+              commits++;
+              return res;
+            }
+            if (isRollback) {
+              try {
+                return await origExecute(sql, params);
+              } finally {
+                inTransaction = false;
+              }
+            }
+            const res = await origExecute(sql, params);
+            if (isWrite && !inTransaction) {
+              commits++;
+            }
+            return res;
+          });
+          try {
+            return await fn(ctx);
+          } finally {
+            execSpy.mockRestore();
+          }
+        }, options)
+      );
+      onTestFinished(() => spy.mockRestore());
+
+      return {
+        get commits() {
+          return commits;
+        },
+        get inTransaction() {
+          return inTransaction;
+        },
+        reset() {
+          commits = 0;
+        }
+      };
+    };
+
+    const persistedEntriesFor = (
+      database: { getAll: <T>(sql: string, params?: unknown[]) => Promise<T[]> },
+      destination: string
+    ) =>
+      database.getAll<{ name: string }>(`SELECT name FROM sqlite_master WHERE name = ? OR name LIKE ? ORDER BY name`, [
+        destination,
+        `__ps_temp_trigger_%__${destination}__%`
+      ]);
+
+    databaseTest('commits createDiffTrigger setup and dispose in single transactions', async ({ database }) => {
+      const claimManager = getClaimManager(database);
+      const claimedIds: string[] = [];
+      let commitsAtRelease: number | undefined;
+      let inTxAtRelease: boolean | undefined;
+
+      const tracker = trackWriteCommits(database);
+      const origObtain = claimManager.obtainClaim.bind(claimManager);
+      const obtainSpy = vi.spyOn(claimManager, 'obtainClaim').mockImplementation(async (id) => {
+        claimedIds.push(id);
+        const release = await origObtain(id);
+        return async () => {
+          commitsAtRelease = tracker.commits;
+          inTxAtRelease = tracker.inTransaction;
+          await release();
+        };
+      });
+      onTestFinished(() => obtainSpy.mockRestore());
+
+      tracker.reset();
+      const dispose = await database.triggers.createDiffTrigger({
+        source: 'todos',
+        destination: 'diff_tx_test',
+        when: {
+          [DiffTriggerOperation.INSERT]: 'TRUE',
+          [DiffTriggerOperation.UPDATE]: 'TRUE',
+          [DiffTriggerOperation.DELETE]: 'TRUE'
+        },
+        useStorage: true
+      });
+      expect(tracker.commits).toBe(1);
+      expect(claimedIds).toHaveLength(1);
+      expect(await claimManager.checkClaim(claimedIds[0])).toBe(true);
+      expect(await persistedEntriesFor(database, 'diff_tx_test')).toHaveLength(4);
+
+      tracker.reset();
+      await dispose();
+      expect(tracker.commits).toBe(1);
+      expect(commitsAtRelease).toBe(1);
+      expect(inTxAtRelease).toBe(false);
+      expect(await persistedEntriesFor(database, 'diff_tx_test')).toHaveLength(0);
+      expect(await claimManager.checkClaim(claimedIds[0])).toBe(false);
+    });
+
+    databaseTest(
+      'commits cleanupResources drops across multiple stale tables in one transaction',
+      async ({ database }) => {
+        const claimManager = getClaimManager(database);
+        const claimedIds: string[] = [];
+        const releases: Array<() => Promise<void>> = [];
+        const origObtain = claimManager.obtainClaim.bind(claimManager);
+        const obtainSpy = vi.spyOn(claimManager, 'obtainClaim').mockImplementation(async (id) => {
+          claimedIds.push(id);
+          const release = await origObtain(id);
+          releases.push(release);
+          return release;
+        });
+        onTestFinished(async () => {
+          obtainSpy.mockRestore();
+          await Promise.all(releases.map((release) => release()));
+        });
+
+        const createPersisted = (destination: string) =>
+          database.triggers.createDiffTrigger({
+            source: 'todos',
+            destination,
+            when: {
+              [DiffTriggerOperation.INSERT]: 'TRUE',
+              [DiffTriggerOperation.UPDATE]: 'TRUE',
+              [DiffTriggerOperation.DELETE]: 'TRUE'
+            },
+            useStorage: true
+          });
+
+        await createPersisted('diff_stale_a');
+        await createPersisted('diff_stale_b');
+        await createPersisted('diff_active');
+        const [, , activeId] = claimedIds;
+
+        const checkSpy = vi.spyOn(claimManager, 'checkClaim').mockImplementation(async (id) => id === activeId);
+        onTestFinished(() => checkSpy.mockRestore());
+
+        const tracker = trackWriteCommits(database);
+        await getTriggerManager(database).cleanupResources();
+        expect(tracker.commits).toBe(1);
+
+        expect(await persistedEntriesFor(database, 'diff_stale_a')).toHaveLength(0);
+        expect(await persistedEntriesFor(database, 'diff_stale_b')).toHaveLength(0);
+        expect(await persistedEntriesFor(database, 'diff_active')).toHaveLength(4);
+      }
+    );
+
+    databaseTest(
+      'rolls back failed persisted createDiffTrigger setup atomically and releases the claim',
+      async ({ database }) => {
+        const claimManager = getClaimManager(database);
+        const claimedIds: string[] = [];
+        const origObtain = claimManager.obtainClaim.bind(claimManager);
+        const obtainSpy = vi.spyOn(claimManager, 'obtainClaim').mockImplementation(async (id) => {
+          claimedIds.push(id);
+          return origObtain(id);
+        });
+        onTestFinished(() => obtainSpy.mockRestore());
+
+        const tracker = trackWriteCommits(database);
+        await expect(
+          database.triggers.createDiffTrigger({
+            source: 'todos',
+            destination: 'diff_fail_persisted',
+            when: {
+              [DiffTriggerOperation.INSERT]: 'TRUE',
+              [DiffTriggerOperation.UPDATE]: '('
+            },
+            useStorage: true,
+            hooks: {
+              beforeCreate: async (tx) => {
+                await tx.execute("INSERT INTO lists (id, name) VALUES (uuid(), 'should rollback')");
+              }
+            }
+          })
+        ).rejects.toThrow();
+
+        expect(tracker.commits).toBe(0);
+        expect(await database.getAll('SELECT * FROM lists')).toHaveLength(0);
+        expect(await persistedEntriesFor(database, 'diff_fail_persisted')).toHaveLength(0);
+        expect(claimedIds).toHaveLength(1);
+        expect(await claimManager.checkClaim(claimedIds[0])).toBe(false);
+      }
+    );
+
+    databaseTest(
+      'rolls back failed temp createDiffTrigger setup and beforeCreate writes atomically',
+      async ({ database }) => {
+        const tracker = trackWriteCommits(database);
+        await expect(
+          database.triggers.createDiffTrigger({
+            source: 'todos',
+            destination: 'diff_fail_temp',
+            when: {
+              [DiffTriggerOperation.INSERT]: 'TRUE',
+              [DiffTriggerOperation.UPDATE]: '('
+            },
+            useStorage: false,
+            hooks: {
+              beforeCreate: async (tx) => {
+                await tx.execute("INSERT INTO lists (id, name) VALUES (uuid(), 'should rollback temp')");
+              }
+            }
+          })
+        ).rejects.toThrow();
+
+        expect(tracker.commits).toBe(0);
+        expect(await database.getAll('SELECT * FROM lists')).toHaveLength(0);
+        const tempEntries = await database.writeLock((tx) =>
+          tx.getAll<{ name: string }>(`SELECT name FROM sqlite_temp_master WHERE name = ? OR name LIKE ?`, [
+            'diff_fail_temp',
+            '__ps_temp_trigger_%__diff_fail_temp__%'
+          ])
+        );
+        expect(tempEntries).toHaveLength(0);
+      }
+    );
+
+    databaseTest('does not drop a pre-existing table when createDiffTrigger fails on setup', async ({ database }) => {
+      const claimManager = getClaimManager(database);
+      const claimedIds: string[] = [];
+      const origObtain = claimManager.obtainClaim.bind(claimManager);
+      const obtainSpy = vi.spyOn(claimManager, 'obtainClaim').mockImplementation(async (id) => {
+        claimedIds.push(id);
+        return origObtain(id);
+      });
+      onTestFinished(() => obtainSpy.mockRestore());
+
+      await database.execute('CREATE TABLE existing_dest (id TEXT PRIMARY KEY)');
+      await database.execute("INSERT INTO existing_dest (id) VALUES ('keep')");
+
+      await expect(
+        database.triggers.createDiffTrigger({
+          source: 'todos',
+          destination: 'existing_dest',
+          when: { [DiffTriggerOperation.INSERT]: 'TRUE' },
+          useStorage: true
+        })
+      ).rejects.toThrow(/already exists/i);
+
+      expect(await database.getAll<{ id: string }>('SELECT id FROM existing_dest')).toEqual([{ id: 'keep' }]);
+      expect(claimedIds).toHaveLength(1);
+      expect(await claimManager.checkClaim(claimedIds[0])).toBe(false);
+    });
+
+    databaseTest('cleans up partial resources when an external setupContext fails midway', async ({ database }) => {
+      const claimManager = getClaimManager(database);
+      const claimedIds: string[] = [];
+      const origObtain = claimManager.obtainClaim.bind(claimManager);
+      const obtainSpy = vi.spyOn(claimManager, 'obtainClaim').mockImplementation(async (id) => {
+        claimedIds.push(id);
+        return origObtain(id);
+      });
+      onTestFinished(() => obtainSpy.mockRestore());
+
+      await database.writeLock(async (tx) => {
+        await expect(
+          database.triggers.createDiffTrigger({
+            source: 'todos',
+            destination: 'ctx_fail_dest',
+            when: {
+              [DiffTriggerOperation.INSERT]: 'TRUE',
+              [DiffTriggerOperation.UPDATE]: '('
+            },
+            useStorage: true,
+            setupContext: tx
+          })
+        ).rejects.toThrow();
+      });
+
+      expect(await persistedEntriesFor(database, 'ctx_fail_dest')).toHaveLength(0);
+      expect(claimedIds).toHaveLength(1);
+      expect(await claimManager.checkClaim(claimedIds[0])).toBe(false);
+    });
   });
 });
