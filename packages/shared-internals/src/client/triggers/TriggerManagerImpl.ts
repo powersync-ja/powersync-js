@@ -489,7 +489,7 @@ export class TriggerManagerImpl implements TriggerManager {
                       SELECT
                         id,
                         ${contextColumns.length > 0
-                    ? `${contextColumns.map((col) => `json_extract(value, '$.${col}') as ${col}`).join(', ')},`
+                    ? `${contextColumns.map((col) => `json_extract(value, '$.${col}') as "${col}"`).join(', ')},`
                     : ''} operation_id as __operation_id,
                         operation as __operation,
                         timestamp as __timestamp,
